@@ -1,0 +1,137 @@
+# Hostpanel Idram plugin
+
+A payment gateway plugin that lets a [Hostpanel](https://github.com/innovayse/hostpanel) client pay an invoice from an
+Idram wallet, published by Innovayse. It is an external plugin: a class library built against the published
+[`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to `[3.0.0]`), shipped as a signed ZIP.
+The manifest's `sdkVersion` of `1.0` is the plugin contract level the host checks, not the version of the SDK package:
+the package is at 3.0.0 while the contract level it implements is still 1.0.
+
+Proprietary, all rights reserved by Innovayse. See `LICENSE`.
+
+## What it does
+1. **Start.** `CreatePaymentAsync` remembers the order in memory (the amount asked for) and returns the Idram merchant
+   form as the redirect.
+   The form carries `EDP_LANGUAGE`, `EDP_REC_ACCOUNT`, `EDP_DESCRIPTION`, `EDP_AMOUNT` (main units, `1500.00`) and
+   `EDP_BILL_NO` (the host's order number). Idram settles in Armenian dram only, so the plugin accepts currency `051`.
+2. **Pre-check.** Idram posts `EDP_PRECHECK=YES` with the order number, account and amount to the merchant result
+   address. The plugin answers `OK` only when the account is ours, the amount is valid, the order is not recorded as
+   paid and, when this instance started the order, the amount equals what was asked.
+3. **Confirmation.** Idram posts the payer account, transaction id, date and `EDP_CHECKSUM`. The plugin recomputes the
+   checksum, compares it in constant time, re-checks account and amount, records the order as paid in the host's plugin
+   data store and answers `OK`. A repeated confirmation of the same transaction is answered `OK` again; a different
+   transaction for a paid order is refused.
+   checksum, compares it in constant time, re-checks account and amount, marks the order paid and answers `OK`. A repeated
+   confirmation of the same transaction is answered `OK` again; a different transaction for a paid order is refused.
+4. **Status.** `GetStatusAsync` reports `Paid` (with Idram's transaction id, amount and currency `051`) after a verified
+   confirmation, otherwise `Pending`. It never reports `Declined`, because Idram has no decline notice and an order the
+   plugin has forgotten must not be read as failed.
+5. **Refund.** Not supported: `RefundAsync` throws `NotSupportedException`. Refund in the Idram merchant cabinet.
+
+The checksum is `MD5(EDP_REC_ACCOUNT:EDP_AMOUNT:SECRET_KEY:EDP_BILL_NO:EDP_PAYER_ACCOUNT:EDP_TRANS_ID:EDP_TRANS_DATE)`,
+computed over the values exactly as Idram sent them.
+
+## Settings
+
+| Key | Type | Required | Meaning |
+|---|---|---|---|
+| `EDP_REC_ACCOUNT` | text | yes | Merchant Idram ID issued by Idram. |
+| `SECRET_KEY` | secret | yes | Merchant secret key. Only verifies callbacks; never sent to Idram. |
+| `EDP_LANGUAGE` | select | no | `AM`, `EN` or `RU`. Used when the payer's language is unknown. Default `AM`. |
+| `PAYMENT_URL` | url | no | Payment form address. Must be an absolute `https` address on an Idram host (`banking.idram.am`, listed in `IdramPaymentUrl.AllowedHosts`); anything else is refused with a configuration error before the payer is sent anywhere. Leave empty for production. |
+
+Texts are in English, Russian and Armenian in `plugin.json`.
+
+## Assumptions to verify in the sandbox
+
+This plugin was written from Idram's merchant API as documented to merchants. The documents were not available
+while building it, so the points below are assumptions to confirm against the Idram test environment.
+They need real merchant test credentials (account, secret key, a test payer wallet and the callback addresses registered
+in the Idram merchant cabinet):
+
+- **Does the payment form accept a GET?** The SDK's `PaymentSession.RedirectUrl` is a plain address, so the plugin
+  returns the form as a query string (`IdramRedirectForm.ToQueryUrl`). Idram's documentation describes a POST form. If
+  Idram refuses the GET, the host needs a way to hand the browser a POST, and the plugin will need to render the form
+  for it; that is not built, because no host route can serve it yet.
+- **Callback delivery.** The plugin declares `/precheck` and `/confirmation` under `api.callbacks` in `plugin.json` and
+  answers them through `IPluginEndpoints` with `PluginReply.Raw` (`200`, `text/plain`, `OK` or `REJECTED`). Idram posts
+  both calls to one result address, told apart by `EDP_PRECHECK`, so either path serves either call: register one of
+  them as the result address. The call carries no session; the checksum is the proof. The host build this was written
+  against registers `IPluginEndpoints` for the app plugin type only, so a payment plugin's callbacks are not served until
+  the host serves the `endpoints` capability for every plugin type (the SDK documents it, `PluginCapabilities.Endpoints`).
+- **State.** Confirmed payments are recorded in the host's plugin data store (`IPluginStore`, one key per order, a
+  digest of the order number), so a restart forgets nothing and several host instances agree on what was paid. The SDK
+  hands a plugin its store only on a routed call, not in `CreatePaymentAsync` or `GetStatusAsync`, so two things still
+  live in memory (`IdramOrderBook`): the amount asked for when the payment starts, and the answer to `GetStatusAsync`.
+  An order started elsewhere is judged on the ledger and the checksum alone, and after a restart `GetStatusAsync` reads
+  `Pending` until the host can give that call a store. Stored entries are never removed; the store has no listing.
+- **Order number rules.** `EDP_BILL_NO` is sent as the host's order number (for example `INV7-1762257600`). Confirm that
+  Idram accepts hyphens and that no shorter limit applies; the plugin only enforces 64 characters.
+- **Field formats.** Confirm `EDP_AMOUNT` is always `0.00` formatted, `EDP_TRANS_DATE` is `dd/MM/yyyy`, and the exact body
+  Idram wants for a refusal (anything other than `OK` is treated as a refusal here).
+- **Checksum letter case.** Both cases are accepted.
+- **Success and failure return pages** are configured in the Idram merchant cabinet, not sent in the form.
+
+## Install
+
+1. Download the signed ZIP from the release page and check it against the `.sha256` file.
+2. Add the public key of the release to the host (`PluginSigning__OperatorKeys__0__KeyId` and `__PublicKey`), or the package is
+   refused with `PLUGIN_SIGNATURE_KEY_UNKNOWN`.
+3. In Hostpanel open Settings, Plugin Manager, Install Plugin, upload the ZIP and restart when asked.
+4. Open Integrations, configure Idram and enable it.
+
+## Development
+
+```bash
+dotnet restore Innovayse.Hostpanel.Plugins.Idram.sln
+dotnet build Innovayse.Hostpanel.Plugins.Idram.sln -c Release
+dotnet test Innovayse.Hostpanel.Plugins.Idram.sln -c Release
+```
+
+The tests cover the checksum, amount conversion, the form, the callback processor (including forged, tampered, underpaid
+and repeated confirmations), the order book (including concurrency), the layer rules and the manifest (settings, locales,
+entry point). They use no network and no Idram credentials.
+
+Documentation of private and internal members, like the rest of `rules/documentation.md`, is enforced by review and by
+the rules, not by the build: the build fails on a missing summary of a public member (`CS1591`) and on a missing brace,
+nothing more.
+
+Layout:
+
+```
+src/Innovayse.Hostpanel.Plugins.Idram/
+  Domain/            amount, checksum, language codes, form fields and body, redirect form, order and paid records, enums
+  Application/       IdramPaymentGateway (the entry point), IdramCallbackProcessor, Interfaces/ (IIdramOrderBook, IIdramPaidLedger)
+  Infrastructure/    Storage/ (IdramOrderBook in memory, IdramPaidLedger over the plugin data store), Configuration/IdramConfigKeys
+  plugin.json        the manifest shipped in the package
+  assets/icon.svg    the plugin icon named by "icon" in plugin.json (the Idram logo mark from idram.am, cleaned of its XML header and external namespace)
+tests/Innovayse.Hostpanel.Plugins.Idram.Tests/   mirrors src/, plus Architecture/ and Support/
+rules/                                           the house rules for this repository (start with rules/README.md)
+.github/workflows/                               ci.yml, release.yml
+```
+
+See `CONTRIBUTING.md` and `rules/`.
+
+## Signing and release
+
+The package is signed with an Ed25519 key that belongs to Innovayse. The private key exists only as a secret of the
+protected `release` environment of this repository; it is never in the repository, in a log or on a branch workflow.
+
+1. Raise `<Version>` in `src/Innovayse.Hostpanel.Plugins.Idram/Innovayse.Hostpanel.Plugins.Idram.csproj` and `version` in
+   `plugin.json` to the same number, and add a `CHANGELOG.md` entry.
+2. Merge to `main` once `ci.yml` (build with warnings as errors, tests, package check) is green.
+3. Create the tag `vX.Y.Z` on the merged commit and push the tag. `release.yml` checks that the tagged commit is an
+   ancestor of `origin/main`, that the tag, the project version and the manifest version agree, builds and tests, then waits for a reviewer to approve the `release` environment.
+4. After approval it stages exactly `Innovayse.Hostpanel.Plugins.Idram.dll`, `plugin.json` and `assets/icon.svg` (no SDK or host assembly), signs the folder with the Hostpanel
+   `PluginSigner`, zips it as `hostpanel-idram-X.Y.Z.zip` and publishes a GitHub release with the zip and its SHA-256.
+
+One-time setup by the repository owner:
+
+1. Generate a key outside any git working tree and keep it offline: in a Hostpanel checkout run
+   `dotnet run --project backend/tools/Innovayse.Hostpanel.PluginSigner -- keygen idram.key`. Publish the printed public key
+   and choose a key id.
+2. Create the environment `release` (Settings, Environments) with required reviewers and deployment tags limited to `v*`.
+   Add the environment secrets `PLUGIN_SIGNING_KEY` (the content of the key file) and `PLUGIN_SIGNING_KEY_ID`.
+3. Add the repository variable `HOSTPANEL_SIGNER_REF`: the full commit SHA of the public Hostpanel repository the signer is
+   built from. A commit, never a branch, so the tool that touches the key cannot change under a release.
+
+A signature does not block a downgrade: to revoke a bad release, remove its public key from `PluginSigning:OperatorKeys`.

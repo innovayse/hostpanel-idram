@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Innovayse.Hostpanel.Plugins.Idram</RootNamespace>
+    <AssemblyName>Innovayse.Hostpanel.Plugins.Idram</AssemblyName>
+    <Version>1.0.0</Version>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Pinned on purpose: a new SDK release never changes this plugin by surprise.
+         ExcludeAssets="runtime" keeps Hostpanel.Sdk.dll out of the output: the host already loads it,
+         and a second copy in the plugin folder breaks every cast and is refused as a host assembly. -->
+    <PackageReference Include="Hostpanel.Sdk" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="assets/icon.svg" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+      <_Parameter1>Innovayse.Hostpanel.Plugins.Idram.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

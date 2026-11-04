@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to this plugin are written here. The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- The callbacks are served through the SDK: the manifest declares `/precheck` and `/confirmation` under `api.callbacks`
+  and the `endpoints` capability, and `IdramPaymentGateway` implements `IPluginEndpoints`, answering with
+  `PluginReply.Raw` (`200`, `text/plain`, `OK` or `REJECTED`) after the checksum verification that was already written.
+- Confirmed payments are recorded in the host's plugin data store (`IdramPaidLedger`, one key per order), so a restart
+  forgets nothing and several host instances agree on what was paid. The in-memory book remains for the amount asked
+  for and the status poll, which the SDK gives no store.
+- `RefundAsync(RefundInstruction, CancellationToken)`. Idram has no refund call and so no idempotency key; it states
+  that and refuses like the other overload.
+
+- `PAYMENT_URL` is checked before a payer is sent anywhere: it must be an absolute `https` address on an Idram host
+  (`banking.idram.am`), with no credentials in it and the default port. Anything else is a configuration error that
+  names the setting and not the value.
+
+### Changed
+
+- Built against `Hostpanel.Sdk` `[3.0.0]` (the package was `Innovayse.SDK`); `nuget.config` keeps nuget.org as the only
+  active source and carries a commented-out local source for verifying an unreleased SDK.
+- `IdramPaymentGateway.HandleCallback` (synchronous, form in) is replaced by `HandleAsync(PluginCall, ...)`.
+- A pre-check or confirmation for an order this instance did not start is judged on the ledger and the checksum instead
+  of being refused, so a second instance or a restart can take the payment. An order this instance did start still
+  has its amount checked.
+- `IdramOrderRecord` no longer prints the payer's account in its generated text.
+- A description cut to the length limit no longer splits a surrogate pair.
+- The status words and the language codes are named constants instead of literals.
+- `release.yml` keeps the signing secrets in the signing step only and refuses a tag whose commit is not on `main`.
+
+### Removed
+
+- `IdramRedirectForm.ToAutoSubmitHtml`, which nothing used, and the unused `Microsoft.Extensions.Http` package pin.
+
+- The code is organised in three layers (Domain, Application, Infrastructure) under the namespace
+  `Innovayse.Hostpanel.Plugins.Idram`, and the manifest entry point names the new type. The plugin is published by Innovayse,
+  the manifest author is Innovayse and the repository is proprietary.
+- Central package versions, the shared `.editorconfig`, a layer architecture test, the house rules in `rules/`,
+  `ci.yml` and a `release.yml` that signs with a signer pinned by `HOSTPANEL_SIGNER_REF`.
+
+## [1.0.0] - unreleased
+
+- Idram payment gateway plugin for Hostpanel, built against Innovayse SDK 2.0.0 with a version 2 manifest.
+- Typed settings: merchant account (`EDP_REC_ACCOUNT`), secret key (stored as a secret), payment page language and an optional payment form address.
+- Merchant redirect form (`EDP_LANGUAGE`, `EDP_REC_ACCOUNT`, `EDP_DESCRIPTION`, `EDP_AMOUNT`, `EDP_BILL_NO`).
+- Pre-check and payment confirmation callbacks with `EDP_CHECKSUM` verification, amount and account checks and idempotent retries.
+- Not yet verified against the Idram test environment. See the README, "Assumptions to verify in the sandbox".

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <RollForward>Major</RollForward>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>Innovayse.Hostpanel.Plugins.Idram.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <!-- The plugin excludes the SDK runtime assets; the tests need the real assembly to run against. -->
+    <PackageReference Include="Hostpanel.Sdk" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Innovayse.Hostpanel.Plugins.Idram\Innovayse.Hostpanel.Plugins.Idram.csproj" />
+    <!-- The manifest the host would read, copied beside the test assembly so the manifest tests read the shipped file. -->
+    <Content Include="..\..\src\Innovayse.Hostpanel.Plugins.Idram\plugin.json" Link="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Innovayse.Hostpanel.Plugins.Idram/assets/icon.svg" Link="assets/icon.svg" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

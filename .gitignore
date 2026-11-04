@@ -1,0 +1,32 @@
+# Build output
+bin/
+obj/
+artifacts/
+publish/
+*.zip
+
+# Test results and coverage
+TestResults/
+coverage/
+*.trx
+
+# IDE
+.vs/
+.idea/
+*.user
+.vscode/
+*.suo
+
+# Secrets: a signing key never belongs in this repository
+*.key
+*.pem
+*.pfx
+.env
+.env.*
+
+# OS noise
+.DS_Store
+Thumbs.db
+dist/
+.hostpanel/
+plugin.sig

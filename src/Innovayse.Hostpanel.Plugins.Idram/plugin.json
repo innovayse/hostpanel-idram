@@ -1,0 +1,102 @@
+{
+  "manifestVersion": 2,
+  "id": "idram",
+  "name": "Idram",
+  "version": "1.0.0",
+  "author": "Innovayse",
+  "description": "Accept payments from Idram wallets through the Idram merchant payment form.",
+  "type": "Payment",
+  "category": "Payment Gateways",
+  "color": "#f5821e",
+  "icon": "assets/icon.svg",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.Idram.Application.IdramPaymentGateway",
+  "sdkVersion": "1.0",
+  "capabilities": ["endpoints"],
+  "api": {
+    "callbacks": [
+      { "method": "post", "path": "/precheck" },
+      { "method": "post", "path": "/confirmation" }
+    ]
+  },
+  "showInIntegrations": true,
+  "integrationsCategory": "Payment Gateways",
+  "settings": [
+    {
+      "key": "EDP_REC_ACCOUNT",
+      "label": "settings.recAccount.label",
+      "type": "text",
+      "required": true,
+      "description": "settings.recAccount.description",
+      "placeholder": "100000000"
+    },
+    {
+      "key": "SECRET_KEY",
+      "label": "settings.secretKey.label",
+      "type": "secret",
+      "required": true,
+      "description": "settings.secretKey.description"
+    },
+    {
+      "key": "EDP_LANGUAGE",
+      "label": "settings.language.label",
+      "type": "select",
+      "required": false,
+      "default": "AM",
+      "description": "settings.language.description",
+      "options": [
+        { "value": "AM", "label": "settings.language.am" },
+        { "value": "EN", "label": "settings.language.en" },
+        { "value": "RU", "label": "settings.language.ru" }
+      ]
+    },
+    {
+      "key": "PAYMENT_URL",
+      "label": "settings.paymentUrl.label",
+      "type": "url",
+      "required": false,
+      "default": "https://banking.idram.am/Payment/GetPayment",
+      "description": "settings.paymentUrl.description"
+    }
+  ],
+  "locales": {
+    "en": {
+      "settings.recAccount.label": "Merchant Idram ID (EDP_REC_ACCOUNT)",
+      "settings.recAccount.description": "The merchant account number Idram issued to you. It is sent with every payment and checked on every callback.",
+      "settings.secretKey.label": "Secret key",
+      "settings.secretKey.description": "The merchant secret key from the Idram merchant cabinet. It is never sent to Idram; it only verifies the checksum of Idram's confirmation.",
+      "settings.language.label": "Payment page language",
+      "settings.language.description": "Used when the payer's language is not known. Idram supports Armenian, English and Russian.",
+      "settings.language.am": "Armenian",
+      "settings.language.en": "English",
+      "settings.language.ru": "Russian",
+      "settings.paymentUrl.label": "Payment form URL",
+      "settings.paymentUrl.description": "Change only to point at the Idram test environment you were given."
+    },
+    "ru": {
+      "settings.recAccount.label": "Merchant Idram ID (EDP_REC_ACCOUNT)",
+      "settings.recAccount.description": "Номер мерчант-счёта, выданный Idram. Передаётся с каждым платежом и проверяется в каждом обратном вызове.",
+      "settings.secretKey.label": "Секретный ключ",
+      "settings.secretKey.description": "Секретный ключ из кабинета мерчанта Idram. Он никогда не отправляется в Idram, а только проверяет контрольную сумму подтверждения.",
+      "settings.language.label": "Язык страницы оплаты",
+      "settings.language.description": "Используется, когда язык плательщика неизвестен. Idram поддерживает армянский, английский и русский.",
+      "settings.language.am": "Армянский",
+      "settings.language.en": "Английский",
+      "settings.language.ru": "Русский",
+      "settings.paymentUrl.label": "Адрес платёжной формы",
+      "settings.paymentUrl.description": "Меняйте, только чтобы указать выданную вам тестовую среду Idram."
+    },
+    "hy": {
+      "settings.recAccount.label": "Merchant Idram ID (EDP_REC_ACCOUNT)",
+      "settings.recAccount.description": "Idram-ի տրամադրած առևտրային հաշվի համարը։ Այն ուղարկվում է յուրաքանչյուր վճարման հետ և ստուգվում է յուրաքանչյուր հետադարձ կանչի ժամանակ։",
+      "settings.secretKey.label": "Գաղտնի բանալի",
+      "settings.secretKey.description": "Idram-ի առևտրային կաբինետի գաղտնի բանալին։ Այն երբեք չի ուղարկվում Idram-ին, միայն ստուգում է հաստատման վերահսկիչ գումարը։",
+      "settings.language.label": "Վճարման էջի լեզու",
+      "settings.language.description": "Օգտագործվում է, երբ վճարողի լեզուն հայտնի չէ։ Idram-ը աջակցում է հայերեն, անգլերեն և ռուսերեն։",
+      "settings.language.am": "Հայերեն",
+      "settings.language.en": "Անգլերեն",
+      "settings.language.ru": "Ռուսերեն",
+      "settings.paymentUrl.label": "Վճարման ձևի հասցե",
+      "settings.paymentUrl.description": "Փոխեք միայն ձեզ տրամադրված Idram-ի թեստային միջավայրը նշելու համար։"
+    }
+  }
+}
