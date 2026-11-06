@@ -1,10 +1,18 @@
 # Hostpanel Idram plugin
 
+[Hostpanel](https://github.com/innovayse/hostpanel) |
+[Documentation](https://hostpanel.innovayse.com/docs/) |
+[Payment gateway guide](https://hostpanel.innovayse.com/docs/payments/gateways) |
+[Idram on the plugin marketplace](https://plugins-hostpanel.innovayse.com/plugins/idram) |
+[Discord](https://discord.gg/NfqTkyTgD)
+
+**Where to get it.** This plugin has its own page on the [plugin marketplace](https://plugins-hostpanel.innovayse.com/plugins/idram). **Configuration.** The settings are listed below. For how payment gateways are set up and how online payments are confirmed, see the [payment gateway guide](https://hostpanel.innovayse.com/docs/payments/gateways) in the Hostpanel documentation.
+
 A payment gateway plugin that lets a [Hostpanel](https://github.com/innovayse/hostpanel) client pay an invoice from an
 Idram wallet, published by Innovayse. It is an external plugin: a class library built against the published
 [`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to `[3.1.0]`), shipped as a signed ZIP.
 The manifest's `sdkVersion` of `1.0` is the plugin contract level the host checks, not the version of the SDK package:
-the package is at 3.0.0 while the contract level it implements is still 1.0.
+the package is at 3.1.0 while the contract level it implements is still 1.0.
 
 Proprietary, all rights reserved by Innovayse. See `LICENSE`.
 
@@ -73,7 +81,7 @@ in the Idram merchant cabinet):
 
 ## Install
 
-1. Download the signed ZIP from the release page and check it against the `.sha256` file.
+1. Download the signed ZIP from the plugin page on the [plugin marketplace](https://plugins-hostpanel.innovayse.com/plugins/idram) and check it against the `.sha256` file.
 2. Add the public key of the release to the host (`PluginSigning__OperatorKeys__0__KeyId` and `__PublicKey`), or the package is
    refused with `PLUGIN_SIGNATURE_KEY_UNKNOWN`.
 3. In Hostpanel open Settings, Plugin Manager, Install Plugin, upload the ZIP and restart when asked.
