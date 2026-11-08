@@ -8,6 +8,7 @@
   "type": "Payment",
   "category": "Payment Gateways",
   "color": "#f5821e",
+  "tags": ["payments", "wallet", "armenia", "idram"],
   "icon": "assets/icon.svg",
   "entryPoint": "Innovayse.Hostpanel.Plugins.Idram.Application.IdramPaymentGateway",
   "sdkVersion": "1.0",
