@@ -6,6 +6,7 @@ All notable changes to this plugin are written here. The project follows [Semant
 
 ### Added
 
+- Marketplace listing: `tags` in `plugin.json` (payments, wallet, armenia, idram) and a cover image. The cover is `screenshots/idram-cover.webp`, which the package carries in its `screenshots` folder so the marketplace shows it; its editable source is `design/idram-cover.svg`. The package check and the release staging now include it, and `PluginListingTests` pins the tags and the image.
 - The callbacks are served through the SDK: the manifest declares `/precheck` and `/confirmation` under `api.callbacks`
   and the `endpoints` capability, and `IdramPaymentGateway` implements `IPluginEndpoints`, answering with
   `PluginReply.Raw` (`200`, `text/plain`, `OK` or `REJECTED`) after the checksum verification that was already written.

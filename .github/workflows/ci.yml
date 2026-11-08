@@ -57,9 +57,11 @@ jobs:
           cp "$PROJECT_DIR/plugin.json" dist/idram/
           mkdir -p dist/idram/assets
           cp "$PROJECT_DIR/assets/icon.svg" dist/idram/assets/
+          mkdir -p dist/idram/screenshots
+          cp screenshots/*.webp dist/idram/screenshots/
           count=$(find dist/idram -type f | wc -l)
-          if [ "$count" -ne 3 ]; then
-            echo "Expected exactly 3 files in the package folder, found $count."
+          if [ "$count" -ne 4 ]; then
+            echo "Expected exactly 4 files in the package folder, found $count."
             exit 1
           fi
           if [ -e "$out/Hostpanel.Sdk.dll" ]; then
