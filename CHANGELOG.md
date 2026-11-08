@@ -6,6 +6,7 @@ All notable changes to this plugin are written here. The project follows [Semant
 
 ### Added
 
+- The release workflow uploads the signed package to the plugin marketplace after the GitHub release. It needs the `HOSTPANEL_PLUGINS_API_KEY` environment secret and the `HOSTPANEL_PLUGINS_API_URL` variable (organization or repository level, an `innovayse.com` https origin with no path, port or user info) and refuses to run without them. A re-run reuses the existing release and uploads its signed zip after checking its sha256, treats an already published version as success only when the marketplace sha256 matches, and a manual run with a tag input retries just the upload.
 - Marketplace listing: `tags` in `plugin.json` (payments, wallet, armenia, idram) and a cover image. The cover is `screenshots/idram-cover.webp`, which the package carries in its `screenshots` folder so the marketplace shows it; its editable source is `design/idram-cover.svg`. The package check and the release staging now include it, and `PluginListingTests` pins the tags and the image.
 - The callbacks are served through the SDK: the manifest declares `/precheck` and `/confirmation` under `api.callbacks`
   and the `endpoints` capability, and `IdramPaymentGateway` implements `IPluginEndpoints`, answering with
