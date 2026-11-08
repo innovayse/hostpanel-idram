@@ -4,6 +4,8 @@ All notable changes to this plugin are written here. The project follows [Semant
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-08
+
 ### Added
 
 - The release workflow uploads the signed package to the plugin marketplace after the GitHub release. It needs the `HOSTPANEL_PLUGINS_API_KEY` environment secret and the `HOSTPANEL_PLUGINS_API_URL` variable (organization or repository level, an `innovayse.com` https origin with no path, port or user info) and refuses to run without them. A re-run reuses the existing release and uploads its signed zip after checking its sha256, treats an already published version as success only when the marketplace sha256 matches, and a manual run with a tag input retries just the upload.
