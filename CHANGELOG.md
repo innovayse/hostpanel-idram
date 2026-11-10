@@ -4,7 +4,7 @@ All notable changes to this plugin are written here. The project follows [Semant
 
 ## [Unreleased]
 
-## [1.0.2] - unreleased
+## [1.0.2] - 2026-11-11
 
 ### Added
 
