@@ -55,13 +55,14 @@ jobs:
           mkdir -p dist/idram
           cp "$out/Innovayse.Hostpanel.Plugins.Idram.dll" dist/idram/
           cp "$PROJECT_DIR/plugin.json" dist/idram/
+          cp CHANGELOG.md dist/idram/
           mkdir -p dist/idram/assets
           cp "$PROJECT_DIR/assets/icon.svg" dist/idram/assets/
           mkdir -p dist/idram/screenshots
           cp screenshots/*.webp dist/idram/screenshots/
           count=$(find dist/idram -type f | wc -l)
-          if [ "$count" -ne "$((3 + $(ls screenshots/*.webp | wc -l)))" ]; then
-            echo "Expected the assembly, the manifest, the icon and the screenshots only, found $count files."
+          if [ "$count" -ne "$((4 + $(ls screenshots/*.webp | wc -l)))" ]; then
+            echo "Expected the assembly, the manifest, the changelog, the icon and the screenshots only, found $count files."
             exit 1
           fi
           if [ -e "$out/Hostpanel.Sdk.dll" ]; then
