@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "idram",
   "name": "Idram",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "Innovayse",
   "description": "Accept payments from Idram wallets through the Idram merchant payment form.",
   "type": "Payment",
@@ -12,6 +12,11 @@
   "icon": "assets/icon.svg",
   "entryPoint": "Innovayse.Hostpanel.Plugins.Idram.Application.IdramPaymentGateway",
   "sdkVersion": "1.0",
+  "license": "Proprietary",
+  "minHostVersion": "0.4.0",
+  "permissions": [],
+  "documentationUrl": "https://github.com/innovayse/hostpanel-idram#readme",
+  "supportUrl": "https://github.com/innovayse/hostpanel-idram/issues",
   "capabilities": ["endpoints"],
   "api": {
     "callbacks": [
