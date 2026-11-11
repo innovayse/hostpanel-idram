@@ -64,31 +64,6 @@ internal sealed class IdramOrderBook : IIdramOrderBook
     }
 
     /// <inheritdoc/>
-    public bool TryConfirm(string billNo, long amountMinor, string payerAccount, string transactionId)
-    {
-        lock (_gate)
-        {
-            if (!_orders.TryGetValue(billNo, out var order) || order.AmountMinor != amountMinor)
-            {
-                return false;
-            }
-
-            if (order.State == IdramOrderState.Paid)
-            {
-                return string.Equals(order.TransactionId, transactionId, StringComparison.Ordinal);
-            }
-
-            _orders[billNo] = order with
-            {
-                State = IdramOrderState.Paid,
-                TransactionId = transactionId,
-                PayerAccount = payerAccount,
-            };
-            return true;
-        }
-    }
-
-    /// <inheritdoc/>
     public void MarkPaid(string billNo, long amountMinor, string payerAccount, string transactionId)
     {
         lock (_gate)
