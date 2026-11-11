@@ -20,20 +20,6 @@ internal interface IIdramOrderBook
     IdramOrderRecord? Find(string billNo);
 
     /// <summary>
-    /// Marks an order paid. Idempotent for the same transaction id, because Idram retries a confirmation it did
-    /// not see acknowledged.
-    /// </summary>
-    /// <param name="billNo">The order number.</param>
-    /// <param name="amountMinor">The amount Idram reports; must equal the amount asked for.</param>
-    /// <param name="payerAccount">The payer's Idram account.</param>
-    /// <param name="transactionId">Idram's transaction id.</param>
-    /// <returns>
-    /// <see langword="true"/> when the order is now paid by exactly this transaction; <see langword="false"/> when
-    /// the order is unknown, the amount differs or it was already paid by a different transaction.
-    /// </returns>
-    bool TryConfirm(string billNo, long amountMinor, string payerAccount, string transactionId);
-
-    /// <summary>
     /// Records that an order is paid, whether or not this instance started it. Called after the durable ledger accepted
     /// the confirmation, so the status poll answered by this instance sees it without a store (the SDK gives a status
     /// call none). An existing record keeps its start time.

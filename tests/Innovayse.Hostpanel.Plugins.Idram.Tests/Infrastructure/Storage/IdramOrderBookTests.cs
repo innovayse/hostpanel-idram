@@ -25,39 +25,9 @@ public class IdramOrderBookTests
     {
         var book = IdramTestData.Book();
         book.Register("A", 100);
-        book.TryConfirm("A", 100, "payer", "t1");
+        book.MarkPaid("A", 100, "payer", "t1");
 
         Assert.Throws<InvalidOperationException>(() => book.Register("A", 100));
-    }
-
-    /// <summary>Confirming needs the exact amount; a different amount leaves the order unpaid.</summary>
-    [Fact]
-    public void TryConfirm_RequiresTheExactAmount()
-    {
-        var book = IdramTestData.Book();
-        book.Register("A", 100);
-
-        Assert.False(book.TryConfirm("A", 99, "payer", "t1"));
-        Assert.Equal(IdramOrderState.Registered, IdramTestData.StateOf(book, "A"));
-    }
-
-    /// <summary>Confirming an unknown order is refused.</summary>
-    [Fact]
-    public void TryConfirm_RefusesAnUnknownOrder()
-    {
-        Assert.False(IdramTestData.Book().TryConfirm("A", 100, "payer", "t1"));
-    }
-
-    /// <summary>The same transaction confirms again; another transaction does not.</summary>
-    [Fact]
-    public void TryConfirm_IsIdempotentOnlyForTheSameTransaction()
-    {
-        var book = IdramTestData.Book();
-        book.Register("A", 100);
-
-        Assert.True(book.TryConfirm("A", 100, "payer", "t1"));
-        Assert.True(book.TryConfirm("A", 100, "payer", "t1"));
-        Assert.False(book.TryConfirm("A", 100, "payer", "t2"));
     }
 
     /// <summary>Records older than the retention window are forgotten the next time an order is registered.</summary>
@@ -73,19 +43,6 @@ public class IdramOrderBookTests
 
         Assert.Null(book.Find("OLD"));
         Assert.NotNull(book.Find("NEW"));
-    }
-
-    /// <summary>Concurrent confirmations of one order let exactly one transaction win.</summary>
-    [Fact]
-    public async Task TryConfirm_LetsExactlyOneConcurrentTransactionWin()
-    {
-        var book = IdramTestData.Book();
-        book.Register("A", 100);
-
-        var results = await Task.WhenAll(Enumerable.Range(0, 32)
-            .Select(index => Task.Run(() => book.TryConfirm("A", 100, "payer", $"t{index}"))));
-
-        Assert.Single(results, won => won);
     }
 
     /// <summary>Marking an order this instance never started paid records it, so the status poll can answer Paid after a restart.</summary>

@@ -4,6 +4,12 @@ All notable changes to this plugin are written here. The project follows [Semant
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-11-12
+
+### Removed
+
+- `IIdramOrderBook.TryConfirm` and its implementation and tests. Nothing called it: a confirmation is decided by the durable ledger (`IdramPaidLedger`) and the order book only caches the result through `MarkPaid`. No behaviour changes.
+
 ## [1.0.2] - 2026-11-11
 
 ### Added

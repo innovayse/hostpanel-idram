@@ -96,7 +96,7 @@ dotnet test Innovayse.Hostpanel.Plugins.Idram.sln -c Release
 ```
 
 The tests cover the checksum, amount conversion, the form, the callback processor (including forged, tampered, underpaid
-and repeated confirmations), the order book (including concurrency), the layer rules and the manifest (settings, locales,
+and repeated confirmations), the order book, the layer rules and the manifest (settings, locales,
 entry point). They use no network and no Idram credentials.
 
 Documentation of private and internal members, like the rest of `rules/documentation.md`, is enforced by review and by
