@@ -12,10 +12,11 @@ namespace Innovayse.Hostpanel.Plugins.Idram.Infrastructure.Storage;
 /// instances of the host and a restart all read the same confirmations.
 /// </summary>
 /// <remarks>
-/// The store has no compare-and-set, so a read and a write are two steps. Two different transactions for one order
-/// arriving at the same instant could both pass the read; Idram sends one confirmation per payment and retries the same
-/// transaction, so the window is not reachable in practice, and the host rejects a second payment for a paid invoice.
-/// Entries are never removed: the store has no listing, so the plugin cannot tell which orders are old.
+/// A host whose store is an <see cref="IPluginStoreAdvanced"/> records an order with one conditional write, so two
+/// callbacks for one order at the same instant cannot both record it: exactly one gets the write. A host without that
+/// capability gets a read and then a write, which two simultaneous callbacks could both pass; Idram sends one
+/// confirmation per payment and retries the same transaction, and the host rejects a second payment for a paid invoice.
+/// Entries are never removed, because the plugin cannot tell which orders are old.
 /// </remarks>
 internal sealed class IdramPaidLedger : IIdramPaidLedger
 {
@@ -45,17 +46,42 @@ internal sealed class IdramPaidLedger : IIdramPaidLedger
     public async Task<bool> TryRecordPaidAsync(string billNo, long amountMinor, string transactionId, CancellationToken ct)
     {
         var key = KeyFor(billNo);
-        var stored = await _store.GetAsync(key, ct);
-        if (stored is not null)
+        var record = new IdramPaidRecord(billNo, amountMinor, transactionId);
+        if (await TryClaimAsync(key, JsonSerializer.Serialize(record), ct))
         {
-            var existing = Read(stored);
-            return existing is not null
-                && existing.AmountMinor == amountMinor
-                && string.Equals(existing.TransactionId, transactionId, StringComparison.Ordinal);
+            return true;
         }
 
-        var record = new IdramPaidRecord(billNo, amountMinor, transactionId);
-        await _store.SetAsync(key, JsonSerializer.Serialize(record), ct);
+        var stored = await _store.GetAsync(key, ct);
+        var existing = stored is null ? null : Read(stored);
+        return existing is not null
+            && existing.AmountMinor == amountMinor
+            && string.Equals(existing.TransactionId, transactionId, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Writes a value only when the key is absent: one atomic conditional write when the store supports it, and a read
+    /// followed by a write when it does not.
+    /// </summary>
+    /// <param name="key">The store key.</param>
+    /// <param name="value">The serialized record.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// <see langword="true"/> when this call wrote the value; <see langword="false"/> when the key existed.
+    /// </returns>
+    private async Task<bool> TryClaimAsync(string key, string value, CancellationToken ct)
+    {
+        if (_store is IPluginStoreAdvanced advanced)
+        {
+            return await advanced.SetIfAbsentAsync(key, value, null, ct);
+        }
+
+        if (await _store.GetAsync(key, ct) is not null)
+        {
+            return false;
+        }
+
+        await _store.SetAsync(key, value, ct);
         return true;
     }
 
