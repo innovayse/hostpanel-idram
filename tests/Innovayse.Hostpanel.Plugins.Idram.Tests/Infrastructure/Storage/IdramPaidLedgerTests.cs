@@ -93,6 +93,36 @@ public class IdramPaidLedgerTests
         Assert.False(await ledger.TryRecordPaidAsync("A", 100, "t1", CancellationToken.None));
     }
 
+    /// <summary>A store with the conditional write records the order with it, and the answers stay the same.</summary>
+    /// <returns>A task that completes when the answers have been checked.</returns>
+    [Fact]
+    public async Task TryRecordPaidAsync_UsesTheConditionalWriteWhenTheStoreHasIt()
+    {
+        var store = new FakeAdvancedPluginStore();
+        var ledger = new IdramPaidLedger(store);
+
+        Assert.True(await ledger.TryRecordPaidAsync("A", 100, "t1", CancellationToken.None));
+        Assert.True(await ledger.TryRecordPaidAsync("A", 100, "t1", CancellationToken.None));
+        Assert.False(await ledger.TryRecordPaidAsync("A", 100, "t2", CancellationToken.None));
+
+        Assert.Equal(3, store.ConditionalWrites);
+        Assert.Equal("t1", (await ledger.FindAsync("A", CancellationToken.None))!.TransactionId);
+    }
+
+    /// <summary>Two different transactions for one order at the same time: exactly one of them is recorded.</summary>
+    /// <returns>A task that completes when the answers have been checked.</returns>
+    [Fact]
+    public async Task TryRecordPaidAsync_RecordsExactlyOneOfTwoConcurrentTransactions()
+    {
+        var store = new FakeAdvancedPluginStore();
+
+        var results = await Task.WhenAll(
+            new IdramPaidLedger(store).TryRecordPaidAsync("A", 100, "t1", CancellationToken.None),
+            new IdramPaidLedger(store).TryRecordPaidAsync("A", 100, "t2", CancellationToken.None));
+
+        Assert.Single(results, recorded => recorded);
+    }
+
     /// <summary>The ledger needs a store.</summary>
     [Fact]
     public void Constructor_RefusesANullStore()

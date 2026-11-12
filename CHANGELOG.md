@@ -4,6 +4,13 @@ All notable changes to this plugin are written here. The project follows [Semant
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-11-12
+
+### Changed
+
+- The paid-order ledger records an order with one conditional write (`IPluginStoreAdvanced.SetIfAbsentAsync`) when the host supports it, so two callbacks for one order at the same instant cannot both record it. A host without that capability keeps the read and write path. No other behaviour changes.
+- Adopted `Hostpanel.Sdk` 3.7.0 (pinned to `[3.7.0]`).
+
 ## [1.0.3] - 2026-11-12
 
 ### Removed
