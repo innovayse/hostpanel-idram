@@ -4,6 +4,24 @@ All notable changes to this plugin are written here. The project follows [Semant
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-20
+
+### Added
+
+- `EDP_EMAIL` is sent with the payment form when the host knows the payer's e-mail address (`PaymentInstruction.PayerEmail`), so Idram can send the payer a receipt. An address that is missing or not a plain address is left out, and a payment is never refused over it. `IdramPayerEmail` holds the rule.
+- `PluginLocalesTests`: every text key of a setting exists in English, Russian and Armenian, and no locale holds a key nothing uses.
+
+### Changed
+
+- The payment form is posted. `CreatePaymentAsync` returns a form post session (`PaymentSession` with a `PaymentFormPost`), where it returned a GET address with the fields in a query string, which Idram may refuse. The plugin now needs a host that serves form post sessions, so `minHostVersion` is 0.5.0.
+- The plugin takes the host's data store in its constructor and keeps all state there. The amount asked for is recorded in the store when a payment starts (and removed when Idram confirms it, or after 30 days, the longest time the store allows, on a host whose store can expire values), so the amount check of the pre-check and the confirmation runs on every instance of the host and after every restart. `GetStatusAsync` reads the paid record from the store, so a paid order no longer stays `Pending` after a restart or on a second instance.
+- `BuildRedirectForm` is now the internal `BuildFormPost` and returns the SDK's `PaymentFormPost`. `HandleCallbackAsync` no longer takes a store.
+- The README no longer says the SDK cannot post a form or that callbacks are not served for payment plugins, and its step 3 is no longer written twice.
+
+### Removed
+
+- The static in-memory order book (`SharedBook`, the old `IdramOrderBook`), `IdramOrderState`, the `IdramOrderRecord` members that only the memory book used, and `IdramRedirectForm` with `ToQueryUrl`: nothing uses them any more.
+
 ## [1.0.4] - 2026-11-12
 
 ### Changed

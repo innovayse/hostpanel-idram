@@ -1,87 +1,64 @@
+using Hostpanel.Sdk.Plugins.Store;
 using Innovayse.Hostpanel.Plugins.Idram.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Idram.Domain;
-using Innovayse.Hostpanel.Plugins.Idram.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Idram.Infrastructure.Storage;
 
 /// <summary>
-/// The in-process memory of payments the plugin started, so the callbacks Idram sends later can be checked
-/// against what was asked and the host's status poll can be answered.
+/// The record of started payments over the host's plugin data store (<see cref="IPluginStore"/>). One key per order, so
+/// two instances of the host and a restart all see the amount that was asked.
 /// </summary>
 /// <remarks>
-/// Memory only: a host restart forgets what it holds, and a second host instance does not see the first one's. It is
-/// not the record of what was paid: that is the ledger in the host's data store (<see cref="IdramPaidLedger"/>), which
-/// the callbacks write. This book is only the start-time expectation (the amount asked for) and the cache the status
-/// poll reads, because the SDK hands a plugin its store only on a routed call (<c>PluginCall.Store</c>), not in
-/// <c>CreatePaymentAsync</c> or <c>GetStatusAsync</c>. See the readme.
+/// A host whose store is an <see cref="IPluginStoreAdvanced"/> removes a record after <see cref="Retention"/>, so
+/// payments the payer abandoned do not fill the store's key quota. A host without that capability keeps an abandoned
+/// record until the order is started again or confirmed; the store has no listing to clean it from.
 /// </remarks>
 internal sealed class IdramOrderBook : IIdramOrderBook
 {
-    /// <summary>How long a record is kept; far longer than Idram's own payment session.</summary>
-    private static readonly TimeSpan Retention = TimeSpan.FromDays(14);
+    /// <summary>
+    /// How long a record is kept when the store can expire values: the store's longest time to live, 30 days, the same as
+    /// the Telcell plugin keeps its records. Idram documents no validity of its own that would call for less, and a record
+    /// that outlives any realistic payment session means a late confirmation is still checked against the amount that was
+    /// asked for.
+    /// </summary>
+    public static readonly TimeSpan Retention = PluginStoreLimits.MaxTimeToLive;
 
-    /// <summary>Guards <see cref="_orders"/>: every change is a read, a decision and a write.</summary>
-    private readonly object _gate = new();
+    /// <summary>The host's plugin data store.</summary>
+    private readonly IPluginStore _store;
 
-    /// <summary>The records by order number.</summary>
-    private readonly Dictionary<string, IdramOrderRecord> _orders = new(StringComparer.Ordinal);
-
-    /// <summary>The clock; replaceable so tests control time.</summary>
-    private readonly TimeProvider _time;
-
-    /// <summary>Initializes an empty book.</summary>
-    /// <param name="time">The clock used to stamp and expire records.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="time"/> is <see langword="null"/>.</exception>
-    public IdramOrderBook(TimeProvider time)
+    /// <summary>Initializes the book.</summary>
+    /// <param name="store">The plugin's data store.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="store"/> is <see langword="null"/>.</exception>
+    public IdramOrderBook(IPluginStore store)
     {
-        ArgumentNullException.ThrowIfNull(time);
-        _time = time;
+        ArgumentNullException.ThrowIfNull(store);
+        _store = store;
     }
 
     /// <inheritdoc/>
-    public void Register(string billNo, long amountMinor)
+    public async Task RegisterAsync(string billNo, long amountMinor, CancellationToken ct)
     {
-        lock (_gate)
+        var key = IdramStoreKeys.Order(billNo);
+        var value = IdramStoreCodec.Write(new IdramOrderRecord(billNo, amountMinor));
+        if (_store is IPluginStoreAdvanced advanced)
         {
-            var now = _time.GetUtcNow();
-            Purge(now);
-            if (_orders.TryGetValue(billNo, out var existing) && existing.State == IdramOrderState.Paid)
-            {
-                throw new InvalidOperationException($"Idram order '{billNo}' is already paid.");
-            }
-
-            _orders[billNo] = new IdramOrderRecord(billNo, amountMinor, IdramOrderState.Registered, now);
+            await advanced.SetAsync(key, value, Retention, ct);
+            return;
         }
+
+        await _store.SetAsync(key, value, ct);
     }
 
     /// <inheritdoc/>
-    public IdramOrderRecord? Find(string billNo)
+    public async Task<IdramOrderRecord?> FindAsync(string billNo, CancellationToken ct)
     {
-        lock (_gate)
-        {
-            return _orders.GetValueOrDefault(billNo);
-        }
+        var stored = await _store.GetAsync(IdramStoreKeys.Order(billNo), ct);
+        return stored is null ? null : IdramStoreCodec.Read<IdramOrderRecord>(stored);
     }
 
     /// <inheritdoc/>
-    public void MarkPaid(string billNo, long amountMinor, string payerAccount, string transactionId)
+    public async Task ForgetAsync(string billNo, CancellationToken ct)
     {
-        lock (_gate)
-        {
-            var startedAt = _orders.TryGetValue(billNo, out var existing) ? existing.CreatedAt : _time.GetUtcNow();
-            _orders[billNo] = new IdramOrderRecord(
-                billNo, amountMinor, IdramOrderState.Paid, startedAt, transactionId, payerAccount);
-        }
-    }
-
-    /// <summary>Drops records older than <see cref="Retention"/>; called with the gate held.</summary>
-    /// <param name="now">The current time.</param>
-    private void Purge(DateTimeOffset now)
-    {
-        var expired = _orders.Where(pair => now - pair.Value.CreatedAt > Retention).Select(pair => pair.Key).ToList();
-        foreach (var key in expired)
-        {
-            _orders.Remove(key);
-        }
+        await _store.RemoveAsync(IdramStoreKeys.Order(billNo), ct);
     }
 }

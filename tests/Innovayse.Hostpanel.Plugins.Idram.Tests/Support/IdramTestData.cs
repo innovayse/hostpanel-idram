@@ -1,8 +1,6 @@
 using Innovayse.Hostpanel.Plugins.Idram.Application;
 using Innovayse.Hostpanel.Plugins.Idram.Domain;
-using Innovayse.Hostpanel.Plugins.Idram.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Idram.Infrastructure.Configuration;
-using Innovayse.Hostpanel.Plugins.Idram.Infrastructure.Storage;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Store;
@@ -47,20 +45,13 @@ internal static class IdramTestData
         return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
     }
 
-    /// <summary>Builds a gateway over a private order book, so tests never share state.</summary>
-    /// <param name="book">The book the gateway uses.</param>
+    /// <summary>Builds a gateway over a data store; two gateways handed one store behave like two host instances over one database.</summary>
+    /// <param name="store">The store the gateway uses; a fresh private one when <see langword="null"/>, so tests never share state.</param>
     /// <param name="overrides">Settings that replace or add to the defaults.</param>
     /// <returns>The gateway.</returns>
-    public static IdramPaymentGateway Gateway(IdramOrderBook book, Dictionary<string, string?>? overrides = null)
+    public static IdramPaymentGateway Gateway(IPluginStore? store = null, Dictionary<string, string?>? overrides = null)
     {
-        return new IdramPaymentGateway(Config(overrides), NullLogger<IdramPaymentGateway>.Instance, book);
-    }
-
-    /// <summary>Builds a fresh, empty order book on the system clock.</summary>
-    /// <returns>The book.</returns>
-    public static IdramOrderBook Book()
-    {
-        return new IdramOrderBook(TimeProvider.System);
+        return new IdramPaymentGateway(Config(overrides), NullLogger<IdramPaymentGateway>.Instance, store ?? new FakePluginStore());
     }
 
     /// <summary>Builds the pre-check form Idram posts.</summary>
@@ -99,24 +90,6 @@ internal static class IdramTestData
             [IdramFormFields.TransDate] = TransDate,
             [IdramFormFields.Checksum] = Convert.ToHexString(digest),
         };
-    }
-
-    /// <summary>Registers an unpaid order in a book.</summary>
-    /// <param name="book">The book.</param>
-    /// <param name="billNo">The order number.</param>
-    /// <param name="amountMinor">The amount in minor units.</param>
-    public static void Register(IdramOrderBook book, string billNo, long amountMinor)
-    {
-        book.Register(billNo, amountMinor);
-    }
-
-    /// <summary>Gets the state of an order the test expects to exist.</summary>
-    /// <param name="book">The book.</param>
-    /// <param name="billNo">The order number.</param>
-    /// <returns>The state.</returns>
-    public static IdramOrderState StateOf(IdramOrderBook book, string billNo)
-    {
-        return book.Find(billNo)!.State;
     }
 
     /// <summary>Encodes fields the way Idram posts them, as an <c>application/x-www-form-urlencoded</c> body.</summary>

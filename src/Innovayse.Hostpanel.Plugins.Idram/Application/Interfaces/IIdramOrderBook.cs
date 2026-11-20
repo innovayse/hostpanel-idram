@@ -3,30 +3,37 @@ using Innovayse.Hostpanel.Plugins.Idram.Domain;
 namespace Innovayse.Hostpanel.Plugins.Idram.Application.Interfaces;
 
 /// <summary>
-/// The memory of payments the plugin started, so the callbacks Idram sends later can be checked against what was asked
-/// and the host's status poll can be answered. Idram has no status query, so this is the only record of a payment.
+/// The durable record of the payments the plugin started and Idram has not confirmed yet, kept in the host's data store
+/// so the callbacks Idram sends later are checked against the amount that was asked, whichever instance of the host
+/// answers them and whether or not the host restarted in between.
 /// </summary>
 internal interface IIdramOrderBook
 {
-    /// <summary>Records a payment that is about to be handed to Idram. Starting the same unpaid order again replaces it.</summary>
+    /// <summary>
+    /// Records a payment that is about to be handed to Idram. Starting the same unpaid order again replaces the
+    /// record, so a payer can retry with a new amount.
+    /// </summary>
     /// <param name="billNo">The order number sent as <c>EDP_BILL_NO</c>.</param>
     /// <param name="amountMinor">The amount asked for, in minor units.</param>
-    /// <exception cref="InvalidOperationException">The order is already paid.</exception>
-    void Register(string billNo, long amountMinor);
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when the record is saved.</returns>
+    Task RegisterAsync(string billNo, long amountMinor, CancellationToken ct);
 
     /// <summary>Looks an order up.</summary>
     /// <param name="billNo">The order number.</param>
-    /// <returns>The record, or <see langword="null"/> when the plugin never started it or has forgotten it.</returns>
-    IdramOrderRecord? Find(string billNo);
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// The record, or <see langword="null"/> when the plugin never started the order, it was confirmed already, or its
+    /// record has expired.
+    /// </returns>
+    Task<IdramOrderRecord?> FindAsync(string billNo, CancellationToken ct);
 
     /// <summary>
-    /// Records that an order is paid, whether or not this instance started it. Called after the durable ledger accepted
-    /// the confirmation, so the status poll answered by this instance sees it without a store (the SDK gives a status
-    /// call none). An existing record keeps its start time.
+    /// Drops the record of an order once Idram confirmed it: the paid ledger holds the amount from then on, so the
+    /// store keeps one entry per payment and not two.
     /// </summary>
     /// <param name="billNo">The order number.</param>
-    /// <param name="amountMinor">The amount Idram confirmed, in minor units.</param>
-    /// <param name="payerAccount">The payer's Idram account.</param>
-    /// <param name="transactionId">Idram's transaction id.</param>
-    void MarkPaid(string billNo, long amountMinor, string payerAccount, string transactionId);
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when the record is gone.</returns>
+    Task ForgetAsync(string billNo, CancellationToken ct);
 }

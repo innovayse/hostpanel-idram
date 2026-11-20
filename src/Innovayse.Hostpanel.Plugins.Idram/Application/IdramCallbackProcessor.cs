@@ -12,16 +12,17 @@ namespace Innovayse.Hostpanel.Plugins.Idram.Application;
 /// </summary>
 /// <remarks>
 /// What decides "paid" is the durable ledger (<see cref="IIdramPaidLedger"/>), which every instance and every restart
-/// shares. The in-memory book only knows the payments this instance started, so it supplies the amount asked for when
-/// it has it; an order it does not know (started by another instance, or before a restart) is judged on the ledger and
-/// on Idram's checksum alone, because refusing it would make a second instance unable to take any payment.
+/// shares. The order book (<see cref="IIdramOrderBook"/>) holds the amount asked for, also in the host's data store, so
+/// the amount comparison runs on every instance. An order with no record (started before the plugin kept records, or
+/// whose record expired) is judged on the ledger and on Idram's checksum alone: the checksum is what makes the
+/// confirmation Idram's word, and refusing a payment Idram already took helps nobody.
 /// </remarks>
 internal sealed class IdramCallbackProcessor
 {
-    /// <summary>The payments this instance started: the amount asked for, and the status cache.</summary>
+    /// <summary>The payments the plugin started and Idram has not confirmed yet: the amount asked for.</summary>
     private readonly IIdramOrderBook _orders;
 
-    /// <summary>The durable record of confirmed payments, bound to the current call.</summary>
+    /// <summary>The durable record of confirmed payments.</summary>
     private readonly IIdramPaidLedger _ledger;
 
     /// <summary>The merchant account every callback must name.</summary>
@@ -31,7 +32,7 @@ internal sealed class IdramCallbackProcessor
     private readonly string _secretKey;
 
     /// <summary>Initializes the processor.</summary>
-    /// <param name="orders">The payments this instance started.</param>
+    /// <param name="orders">The payments the plugin started and Idram has not confirmed yet.</param>
     /// <param name="ledger">The durable record of confirmed payments.</param>
     /// <param name="recAccount">The configured merchant account (<c>EDP_REC_ACCOUNT</c>).</param>
     /// <param name="secretKey">The configured merchant secret key.</param>
@@ -65,8 +66,8 @@ internal sealed class IdramCallbackProcessor
     }
 
     /// <summary>
-    /// Answers the pre-check: the amount must be valid, the order must not be recorded as paid and, when this instance
-    /// started the order, must be unpaid and carry the amount we asked for.
+    /// Answers the pre-check: the amount must be valid, the order must not be recorded as paid and, when the plugin
+    /// started the order, must carry the amount we asked for.
     /// </summary>
     /// <param name="form">The callback fields.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -96,12 +97,7 @@ internal sealed class IdramCallbackProcessor
             return IdramCallbackResult.Reject("pre-check for an order that is not payable");
         }
 
-        var order = _orders.Find(billNo);
-        if (order is not null && order.State != IdramOrderState.Registered)
-        {
-            return IdramCallbackResult.Reject("pre-check for an order that is not payable");
-        }
-
+        var order = await _orders.FindAsync(billNo, ct);
         if (order is not null && order.AmountMinor != amountMinor)
         {
             return IdramCallbackResult.Reject("pre-check amount differs from the order");
@@ -148,8 +144,8 @@ internal sealed class IdramCallbackProcessor
             return IdramCallbackResult.Reject("confirmation amount is not a valid amount");
         }
 
-        // A validly signed underpayment of an order this instance started is still refused.
-        var order = _orders.Find(billNo);
+        // A validly signed underpayment of an order the plugin started is still refused.
+        var order = await _orders.FindAsync(billNo, ct);
         if (order is not null && order.AmountMinor != amountMinor)
         {
             return IdramCallbackResult.Reject("confirmation amount differs from the order");
@@ -160,7 +156,7 @@ internal sealed class IdramCallbackProcessor
             return IdramCallbackResult.Reject("confirmation does not match a payable order");
         }
 
-        _orders.MarkPaid(billNo, amountMinor, payer, transId);
+        await _orders.ForgetAsync(billNo, ct);
         return IdramCallbackResult.Accept(IdramCallbackVerdict.PaymentConfirmed);
     }
 
