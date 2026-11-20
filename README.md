@@ -17,26 +17,30 @@ the package is at 3.7.0 while the contract level it implements is still 1.0.
 Proprietary, all rights reserved by Innovayse. See `LICENSE`.
 
 ## What it does
-1. **Start.** `CreatePaymentAsync` remembers the order in memory (the amount asked for) and returns the Idram merchant
-   form as the redirect.
-   The form carries `EDP_LANGUAGE`, `EDP_REC_ACCOUNT`, `EDP_DESCRIPTION`, `EDP_AMOUNT` (main units, `1500.00`) and
-   `EDP_BILL_NO` (the host's order number). Idram settles in Armenian dram only, so the plugin accepts currency `051`.
+1. **Start.** `CreatePaymentAsync` records the order in the host's plugin data store (the amount asked for, kept for 30
+   days when the store can expire values) and returns a form post session: the host renders the Idram merchant form
+   and the payer's browser posts it to Idram. The form carries `EDP_LANGUAGE`, `EDP_REC_ACCOUNT`, `EDP_DESCRIPTION`,
+   `EDP_AMOUNT` (main units, `1500.00`) and `EDP_BILL_NO` (the host's order number), and `EDP_EMAIL` when the host knows
+   the payer's e-mail address, so Idram can send the payer a receipt. Idram settles in Armenian dram only, so the
+   plugin accepts currency `051`. Starting an order that is already paid is refused.
 2. **Pre-check.** Idram posts `EDP_PRECHECK=YES` with the order number, account and amount to the merchant result
    address. The plugin answers `OK` only when the account is ours, the amount is valid, the order is not recorded as
-   paid and, when this instance started the order, the amount equals what was asked.
+   paid and, when the plugin started the order, the amount equals what was asked. The amount is read from the store, so
+   every instance of the host and every restart compares it.
 3. **Confirmation.** Idram posts the payer account, transaction id, date and `EDP_CHECKSUM`. The plugin recomputes the
    checksum, compares it in constant time, re-checks account and amount, records the order as paid in the host's plugin
-   data store and answers `OK`. A repeated confirmation of the same transaction is answered `OK` again; a different
-   transaction for a paid order is refused.
-   checksum, compares it in constant time, re-checks account and amount, marks the order paid and answers `OK`. A repeated
-   confirmation of the same transaction is answered `OK` again; a different transaction for a paid order is refused.
-4. **Status.** `GetStatusAsync` reports `Paid` (with Idram's transaction id, amount and currency `051`) after a verified
-   confirmation, otherwise `Pending`. It never reports `Declined`, because Idram has no decline notice and an order the
-   plugin has forgotten must not be read as failed.
+   data store, drops the record of the amount asked and answers `OK`. A repeated confirmation of the same transaction
+   is answered `OK` again; a different transaction for a paid order is refused.
+4. **Status.** `GetStatusAsync` reads the paid record from the same store, so every instance and every restart agrees. It
+   reports `Paid` (with Idram's transaction id, amount and currency `051`) after a verified confirmation, otherwise
+   `Pending`. It never reports `Declined`, because Idram has no decline notice and an order with no confirmation must
+   not be read as failed.
 5. **Refund.** Not supported: `RefundAsync` throws `NotSupportedException`. Refund in the Idram merchant cabinet.
 
 The checksum is `MD5(EDP_REC_ACCOUNT:EDP_AMOUNT:SECRET_KEY:EDP_BILL_NO:EDP_PAYER_ACCOUNT:EDP_TRANS_ID:EDP_TRANS_DATE)`,
 computed over the values exactly as Idram sent them.
+
+The plugin needs a host that serves form post sessions (Hostpanel 0.5.0 or later, plugin SDK 3.7.0).
 
 ## Settings
 
@@ -56,28 +60,28 @@ while building it, so the points below are assumptions to confirm against the Id
 They need real merchant test credentials (account, secret key, a test payer wallet and the callback addresses registered
 in the Idram merchant cabinet):
 
-- **Does the payment form accept a GET?** The SDK's `PaymentSession.RedirectUrl` is a plain address, so the plugin
-  returns the form as a query string (`IdramRedirectForm.ToQueryUrl`). Idram's documentation describes a POST form. If
-  Idram refuses the GET, the host needs a way to hand the browser a POST, and the plugin will need to render the form
-  for it; that is not built, because no host route can serve it yet.
+- **Form fields.** The payment form is posted with `EDP_LANGUAGE`, `EDP_REC_ACCOUNT`, `EDP_DESCRIPTION`, `EDP_AMOUNT`
+  and `EDP_BILL_NO`, plus the optional `EDP_EMAIL`. Confirm that Idram accepts `EDP_EMAIL` and sends the receipt
+  from it; the field is left out when the host knows no usable address, so a payment never depends on it.
 - **Callback delivery.** The plugin declares `/precheck` and `/confirmation` under `api.callbacks` in `plugin.json` and
   answers them through `IPluginEndpoints` with `PluginReply.Raw` (`200`, `text/plain`, `OK` or `REJECTED`). Idram posts
   both calls to one result address, told apart by `EDP_PRECHECK`, so either path serves either call: register one of
-  them as the result address. The call carries no session; the checksum is the proof. The host build this was written
-  against registers `IPluginEndpoints` for the app plugin type only, so a payment plugin's callbacks are not served until
-  the host serves the `endpoints` capability for every plugin type (the SDK documents it, `PluginCapabilities.Endpoints`).
-- **State.** Confirmed payments are recorded in the host's plugin data store (`IPluginStore`, one key per order, a
-  digest of the order number), so a restart forgets nothing and several host instances agree on what was paid. The SDK
-  hands a plugin its store only on a routed call, not in `CreatePaymentAsync` or `GetStatusAsync`, so two things still
-  live in memory (`IdramOrderBook`): the amount asked for when the payment starts, and the answer to `GetStatusAsync`.
-  An order started elsewhere is judged on the ledger and the checksum alone, and after a restart `GetStatusAsync` reads
-  `Pending` until the host can give that call a store. Stored entries are never removed; the store has no listing.
+  them as the result address. The call carries no session; the checksum is the proof.
+- **State.** The plugin asks the host for its data store in its constructor, and keeps all state there: one key per
+  payment that was started and is not confirmed yet (the amount asked for), and one key per confirmed payment (the
+  transaction), both found by a digest of the order number. A restart forgets nothing and several host instances agree
+  on what was started and what was paid. A host whose store can expire values removes an abandoned start after 30 days, the store's longest time to live (Idram documents no shorter validity);
+  a host without that capability keeps it until the order is started again or confirmed. Confirmed payments are never
+  removed, because the plugin cannot tell which orders are old, so they count against the store's key quota. An order
+  with no record (started before this version, or expired) is judged on the paid record and the checksum alone.
 - **Order number rules.** `EDP_BILL_NO` is sent as the host's order number (for example `INV7-1762257600`). Confirm that
   Idram accepts hyphens and that no shorter limit applies; the plugin only enforces 64 characters.
 - **Field formats.** Confirm `EDP_AMOUNT` is always `0.00` formatted, `EDP_TRANS_DATE` is `dd/MM/yyyy`, and the exact body
   Idram wants for a refusal (anything other than `OK` is treated as a refusal here).
 - **Checksum letter case.** Both cases are accepted.
 - **Success and failure return pages** are configured in the Idram merchant cabinet, not sent in the form.
+- **Refund and status calls.** No public refund or status call is known, so none is used. If Idram documents one, it
+  replaces the throwing refund and the status that rests on the callbacks alone.
 
 ## Install
 
@@ -96,7 +100,7 @@ dotnet test Innovayse.Hostpanel.Plugins.Idram.sln -c Release
 ```
 
 The tests cover the checksum, amount conversion, the form, the callback processor (including forged, tampered, underpaid
-and repeated confirmations), the order book, the layer rules and the manifest (settings, locales,
+and repeated confirmations, restart and second instance status, the form post session), the order book, the layer rules and the manifest (settings, locales,
 entry point). They use no network and no Idram credentials.
 
 Documentation of private and internal members, like the rest of `rules/documentation.md`, is enforced by review and by
@@ -107,9 +111,9 @@ Layout:
 
 ```
 src/Innovayse.Hostpanel.Plugins.Idram/
-  Domain/            amount, checksum, language codes, form fields and body, redirect form, order and paid records, enums
+  Domain/            amount, checksum, language codes, form fields and body, payer e-mail rule, order and paid records, enums
   Application/       IdramPaymentGateway (the entry point), IdramCallbackProcessor, Interfaces/ (IIdramOrderBook, IIdramPaidLedger)
-  Infrastructure/    Storage/ (IdramOrderBook in memory, IdramPaidLedger over the plugin data store), Configuration/IdramConfigKeys
+  Infrastructure/    Storage/ (IdramOrderBook and IdramPaidLedger over the plugin data store, IdramStoreKeys, IdramStoreCodec), Configuration/IdramConfigKeys
   plugin.json        the manifest shipped in the package
   assets/icon.svg    the plugin icon named by "icon" in plugin.json (the Idram logo mark from idram.am, cleaned of its XML header and external namespace)
 screenshots/idram-cover.webp   the cover image the marketplace shows (WebP, at most 2 MiB), shipped in the package

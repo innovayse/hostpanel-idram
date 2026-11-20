@@ -4,8 +4,7 @@ namespace Innovayse.Hostpanel.Plugins.Idram.Application.Interfaces;
 
 /// <summary>
 /// The durable record of the payments Idram confirmed, kept in the host's data store so a restart forgets nothing and
-/// every instance of the host sees the same confirmations. Bound to one callback call, because the SDK hands a plugin
-/// its store only on a call.
+/// every instance of the host sees the same confirmations. The status answer and the callbacks both read it.
 /// </summary>
 internal interface IIdramPaidLedger
 {

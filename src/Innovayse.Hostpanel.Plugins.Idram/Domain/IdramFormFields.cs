@@ -18,6 +18,9 @@ internal static class IdramFormFields
     /// <summary>Outbound: free text shown to the payer.</summary>
     public const string Description = "EDP_DESCRIPTION";
 
+    /// <summary>Outbound, optional: the payer's e-mail address, so Idram can send the payer a receipt.</summary>
+    public const string Email = "EDP_EMAIL";
+
     /// <summary>Inbound pre-check marker: <c>YES</c> on the first callback, absent on the confirmation.</summary>
     public const string PreCheck = "EDP_PRECHECK";
 

@@ -18,24 +18,16 @@ public class IdramCallbackProcessorTests
     /// <summary>The amount text matching <see cref="AmountMinor"/>.</summary>
     private const string Amount = "1500.00";
 
-    /// <summary>Builds a processor over a book that already holds the standard unpaid order and a fresh store.</summary>
-    /// <param name="book">Receives the book so the test can inspect it.</param>
-    /// <param name="store">Receives the store the ledger writes to.</param>
+    /// <summary>Builds a processor over a store that already holds the standard unpaid order.</summary>
+    /// <param name="store">The store the book and the ledger write to; a fresh one when <see langword="null"/>.</param>
     /// <returns>The processor.</returns>
-    private static IdramCallbackProcessor Create(out IdramOrderBook book, out FakePluginStore store)
+    private static async Task<IdramCallbackProcessor> CreateAsync(FakePluginStore? store = null)
     {
-        book = IdramTestData.Book();
-        IdramTestData.Register(book, BillNo, AmountMinor);
-        store = new FakePluginStore();
+        store ??= new FakePluginStore();
+        var book = new IdramOrderBook(store);
+        await book.RegisterAsync(BillNo, AmountMinor, CancellationToken.None);
         return new IdramCallbackProcessor(
             book, new IdramPaidLedger(store), IdramTestData.RecAccount, IdramTestData.SecretKey);
-    }
-
-    /// <summary>Builds a processor over the standard unpaid order when the test needs neither the book nor the store.</summary>
-    /// <returns>The processor.</returns>
-    private static IdramCallbackProcessor Create()
-    {
-        return Create(out _, out _);
     }
 
     /// <summary>Runs one callback to completion.</summary>
@@ -52,7 +44,7 @@ public class IdramCallbackProcessorTests
     [Fact]
     public async Task PreCheck_AcceptsAnUnpaidOrderWithTheRightAmount()
     {
-        var processor = Create();
+        var processor = await CreateAsync();
 
         var result = await Run(processor, IdramTestData.PreCheckForm(BillNo, Amount));
 
@@ -61,14 +53,14 @@ public class IdramCallbackProcessorTests
     }
 
     /// <summary>
-    /// A pre-check for an order this instance never started is accepted, because another instance (or the instance before
-    /// a restart) may have started it; the confirmation is still verified by checksum and recorded in the ledger.
+    /// A pre-check for an order the plugin holds no record of is accepted, because the record may have expired or the order
+    /// may predate the records; the confirmation is still verified by checksum and recorded in the ledger.
     /// </summary>
     /// <returns>A task that completes when the answer has been checked.</returns>
     [Fact]
-    public async Task PreCheck_AcceptsAnOrderAnotherInstanceStarted()
+    public async Task PreCheck_AcceptsAnOrderWithNoRecord()
     {
-        var processor = Create();
+        var processor = await CreateAsync();
 
         var result = await Run(processor, IdramTestData.PreCheckForm("STARTED-ELSEWHERE", Amount));
 
@@ -80,7 +72,7 @@ public class IdramCallbackProcessorTests
     [Fact]
     public async Task PreCheck_RefusesADifferentAmount()
     {
-        var processor = Create();
+        var processor = await CreateAsync();
 
         var result = await Run(processor, IdramTestData.PreCheckForm(BillNo, "1.00"));
 
@@ -88,12 +80,12 @@ public class IdramCallbackProcessorTests
         Assert.NotEqual("OK", result.ResponseBody);
     }
 
-    /// <summary>A pre-check whose amount is not a valid amount is refused, even for an order no instance knows.</summary>
+    /// <summary>A pre-check whose amount is not a valid amount is refused, even for an order with no record.</summary>
     /// <returns>A task that completes when the answer has been checked.</returns>
     [Fact]
     public async Task PreCheck_RefusesAnAmountThatIsNotAnAmount()
     {
-        var processor = Create();
+        var processor = await CreateAsync();
 
         var result = await Run(processor, IdramTestData.PreCheckForm("STARTED-ELSEWHERE", "abc"));
 
@@ -105,7 +97,7 @@ public class IdramCallbackProcessorTests
     [Fact]
     public async Task PreCheck_RefusesAnotherMerchantAccount()
     {
-        var processor = Create();
+        var processor = await CreateAsync();
 
         var result = await Run(processor, IdramTestData.PreCheckForm(BillNo, Amount, "999"));
 
@@ -117,7 +109,7 @@ public class IdramCallbackProcessorTests
     [Fact]
     public async Task PreCheck_RefusesAnAlreadyPaidOrder()
     {
-        var processor = Create();
+        var processor = await CreateAsync();
         await Run(processor, IdramTestData.ConfirmationForm(BillNo, Amount));
 
         var result = await Run(processor, IdramTestData.PreCheckForm(BillNo, Amount));
@@ -130,7 +122,7 @@ public class IdramCallbackProcessorTests
     [Fact]
     public async Task PreCheck_RefusesAMissingField()
     {
-        var processor = Create();
+        var processor = await CreateAsync();
         var form = IdramTestData.PreCheckForm(BillNo, Amount);
         form.Remove(IdramFormFields.Amount);
 
@@ -142,15 +134,17 @@ public class IdramCallbackProcessorTests
     [Fact]
     public async Task Confirmation_AcceptsAValidChecksumAndRecordsThePayment()
     {
-        var processor = Create(out var book, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
 
         var result = await Run(processor, IdramTestData.ConfirmationForm(BillNo, Amount));
 
         Assert.Equal(IdramCallbackVerdict.PaymentConfirmed, result.Verdict);
         Assert.Equal("OK", result.ResponseBody);
+        // One key: the paid record replaced the order record.
         Assert.Single(store.Values);
-        Assert.Equal(IdramOrderState.Paid, IdramTestData.StateOf(book, BillNo));
-        Assert.Equal(IdramTestData.TransId, book.Find(BillNo)!.TransactionId);
+        Assert.Equal(IdramTestData.TransId, (await new IdramPaidLedger(store).FindAsync(BillNo, CancellationToken.None))!.TransactionId);
+        Assert.Null(await new IdramOrderBook(store).FindAsync(BillNo, CancellationToken.None));
     }
 
     /// <summary>The store holds the order number, amount and transaction, and never the payer's account.</summary>
@@ -158,7 +152,8 @@ public class IdramCallbackProcessorTests
     [Fact]
     public async Task Confirmation_StoresNoPayerAccount()
     {
-        var processor = Create(out _, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
 
         await Run(processor, IdramTestData.ConfirmationForm(BillNo, Amount));
 
@@ -173,13 +168,14 @@ public class IdramCallbackProcessorTests
     [Fact]
     public async Task Confirmation_RefusesAForgedChecksum()
     {
-        var processor = Create(out var book, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
 
         var result = await Run(processor, IdramTestData.ConfirmationForm(BillNo, Amount, secretKey: "attacker-guess"));
 
         Assert.Equal(IdramCallbackVerdict.Rejected, result.Verdict);
-        Assert.Equal(IdramOrderState.Registered, IdramTestData.StateOf(book, BillNo));
-        Assert.Empty(store.Values);
+        Assert.Null(await new IdramPaidLedger(store).FindAsync(BillNo, CancellationToken.None));
+        Assert.NotNull(await new IdramOrderBook(store).FindAsync(BillNo, CancellationToken.None));
     }
 
     /// <summary>Changing the amount after signing breaks the checksum and the confirmation is refused.</summary>
@@ -187,13 +183,14 @@ public class IdramCallbackProcessorTests
     [Fact]
     public async Task Confirmation_RefusesATamperedAmount()
     {
-        var processor = Create(out var book, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
         var form = IdramTestData.ConfirmationForm(BillNo, Amount);
         form[IdramFormFields.Amount] = "1.00";
 
         Assert.Equal(IdramCallbackVerdict.Rejected, (await Run(processor, form)).Verdict);
-        Assert.Equal(IdramOrderState.Registered, IdramTestData.StateOf(book, BillNo));
-        Assert.Empty(store.Values);
+        Assert.Null(await new IdramPaidLedger(store).FindAsync(BillNo, CancellationToken.None));
+        Assert.NotNull(await new IdramOrderBook(store).FindAsync(BillNo, CancellationToken.None));
     }
 
     /// <summary>A validly signed confirmation for a smaller amount than the order asked is still refused.</summary>
@@ -201,30 +198,31 @@ public class IdramCallbackProcessorTests
     [Fact]
     public async Task Confirmation_RefusesAValidlySignedUnderpayment()
     {
-        var processor = Create(out var book, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
 
         var result = await Run(processor, IdramTestData.ConfirmationForm(BillNo, "1.00"));
 
         Assert.Equal(IdramCallbackVerdict.Rejected, result.Verdict);
-        Assert.Equal(IdramOrderState.Registered, IdramTestData.StateOf(book, BillNo));
-        Assert.Empty(store.Values);
+        Assert.Null(await new IdramPaidLedger(store).FindAsync(BillNo, CancellationToken.None));
+        Assert.NotNull(await new IdramOrderBook(store).FindAsync(BillNo, CancellationToken.None));
     }
 
     /// <summary>
-    /// A validly signed confirmation for an order this instance never started is accepted and recorded, because the
-    /// order may have been started by another instance; the checksum is what makes it Idram's word.
+    /// A validly signed confirmation for an order the plugin holds no record of is accepted and recorded, because the record
+    /// may have expired; the checksum is what makes it Idram's word.
     /// </summary>
     /// <returns>A task that completes when the record has been checked.</returns>
     [Fact]
-    public async Task Confirmation_RecordsAnOrderAnotherInstanceStarted()
+    public async Task Confirmation_RecordsAnOrderWithNoRecord()
     {
-        var processor = Create(out var book, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
 
         var result = await Run(processor, IdramTestData.ConfirmationForm("STARTED-ELSEWHERE", Amount));
 
         Assert.Equal(IdramCallbackVerdict.PaymentConfirmed, result.Verdict);
-        Assert.Single(store.Values);
-        Assert.Equal(IdramOrderState.Paid, IdramTestData.StateOf(book, "STARTED-ELSEWHERE"));
+        Assert.NotNull(await new IdramPaidLedger(store).FindAsync("STARTED-ELSEWHERE", CancellationToken.None));
     }
 
     /// <summary>Idram retrying the same confirmation is answered OK again and changes nothing.</summary>
@@ -232,7 +230,8 @@ public class IdramCallbackProcessorTests
     [Fact]
     public async Task Confirmation_IsIdempotentForTheSameTransaction()
     {
-        var processor = Create(out _, out var store);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
         await Run(processor, IdramTestData.ConfirmationForm(BillNo, Amount));
         var before = store.Values.Single().Value;
 
@@ -247,27 +246,29 @@ public class IdramCallbackProcessorTests
     [Fact]
     public async Task Confirmation_RefusesADifferentTransactionForAPaidOrder()
     {
-        var processor = Create(out var book, out _);
+        var store = new FakePluginStore();
+        var processor = await CreateAsync(store);
         await Run(processor, IdramTestData.ConfirmationForm(BillNo, Amount));
 
         var second = await Run(processor, IdramTestData.ConfirmationForm(BillNo, Amount, transId: "99999"));
 
         Assert.Equal(IdramCallbackVerdict.Rejected, second.Verdict);
-        Assert.Equal(IdramTestData.TransId, book.Find(BillNo)!.TransactionId);
+        Assert.Equal(IdramTestData.TransId, (await new IdramPaidLedger(store).FindAsync(BillNo, CancellationToken.None))!.TransactionId);
     }
 
     /// <summary>
-    /// A payment recorded through one processor is seen by another with an empty book over the same store: the restart
+    /// A payment recorded through one processor is seen by another with an empty order book over the same ledger store: the restart
     /// and second-instance case that motivated the ledger.
     /// </summary>
     /// <returns>A task that completes when both answers have been checked.</returns>
     [Fact]
     public async Task Confirmation_IsVisibleToAnInstanceThatHoldsNoMemoryOfTheOrder()
     {
-        var first = Create(out _, out var store);
+        var store = new FakePluginStore();
+        var first = await CreateAsync(store);
         await Run(first, IdramTestData.ConfirmationForm(BillNo, Amount));
         var restarted = new IdramCallbackProcessor(
-            IdramTestData.Book(), new IdramPaidLedger(store), IdramTestData.RecAccount, IdramTestData.SecretKey);
+            new IdramOrderBook(new FakePluginStore()), new IdramPaidLedger(store), IdramTestData.RecAccount, IdramTestData.SecretKey);
 
         var preCheck = await Run(restarted, IdramTestData.PreCheckForm(BillNo, Amount));
         var otherTransaction = await Run(restarted, IdramTestData.ConfirmationForm(BillNo, Amount, transId: "99999"));
@@ -291,7 +292,7 @@ public class IdramCallbackProcessorTests
     [InlineData(IdramFormFields.Checksum)]
     public async Task Confirmation_RefusesAMissingField(string field)
     {
-        var processor = Create();
+        var processor = await CreateAsync();
         var form = IdramTestData.ConfirmationForm(BillNo, Amount);
         form.Remove(field);
 
@@ -303,7 +304,7 @@ public class IdramCallbackProcessorTests
     [Fact]
     public async Task Confirmation_RefusesAnotherMerchantAccount()
     {
-        var processor = Create();
+        var processor = await CreateAsync();
         var digest = IdramChecksum.Compute("999", Amount, IdramTestData.SecretKey, BillNo,
             IdramTestData.PayerAccount, IdramTestData.TransId, IdramTestData.TransDate);
         var form = IdramTestData.ConfirmationForm(BillNo, Amount);
@@ -318,7 +319,7 @@ public class IdramCallbackProcessorTests
     [Fact]
     public async Task Rejection_ReasonDoesNotLeakSecrets()
     {
-        var processor = Create();
+        var processor = await CreateAsync();
         var form = IdramTestData.ConfirmationForm(BillNo, Amount, secretKey: "x");
 
         var result = await Run(processor, form);

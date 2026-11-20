@@ -22,6 +22,15 @@ public class IdramPaymentUrlTests
     [InlineData("https://idram.am/pay")]
     [InlineData("https://banking.idram.am:444/pay")]
     [InlineData("https://x@banking.idram.am/pay")]
+    [InlineData("https://user:pass@banking.idram.am/pay")]
+    [InlineData("https://banking.idram.am.evil.example.test/pay")]
+    [InlineData("https://banking.idram.am@evil.example.test/pay")]
+    [InlineData("https://evil.example.test/Payment/GetPayment")]
+    [InlineData("ftp://banking.idram.am/pay")]
+    [InlineData("//banking.idram.am/pay")]
+    [InlineData("/Payment/GetPayment")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("banking.idram.am")]
     public void IsAllowed_RefusesEverythingElse(string? url)
     {
         Assert.False(IdramPaymentUrl.IsAllowed(url));

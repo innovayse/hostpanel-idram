@@ -33,65 +33,61 @@ public sealed class IdramPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IP
     /// <summary>The longest description sent; a guard, not a documented Idram limit.</summary>
     private const int MaxDescriptionLength = 255;
 
-    /// <summary>
-    /// The book shared by every instance in the process. The host may build the plugin more than once, and the
-    /// callback must see the payment the start call registered, so the memory cannot belong to one instance.
-    /// </summary>
-    private static readonly IdramOrderBook SharedBook = new(TimeProvider.System);
-
     /// <summary>Structured logger.</summary>
     private readonly ILogger<IdramPaymentGateway> _logger;
 
-    /// <summary>The payments started and confirmed so far.</summary>
+    /// <summary>The payments started and not confirmed yet, in the host's data store.</summary>
     private readonly IIdramOrderBook _orders;
 
-    /// <summary>Initializes the gateway; called by the plugin resolver via ActivatorUtilities.</summary>
-    /// <param name="configuration">Composed configuration carrying the integration settings.</param>
-    /// <param name="logger">Structured logger.</param>
-    public IdramPaymentGateway(IConfiguration configuration, ILogger<IdramPaymentGateway> logger)
-        : this(configuration, logger, SharedBook)
-    {
-    }
+    /// <summary>The payments Idram confirmed, in the host's data store.</summary>
+    private readonly IIdramPaidLedger _ledger;
 
-    /// <summary>
-    /// Test seam: initializes the gateway with an explicit order book. Internal on purpose, so the activator only
-    /// ever sees the public constructor.
-    /// </summary>
+    /// <summary>Initializes the gateway; called by the plugin activator through its public constructor.</summary>
     /// <param name="configuration">Composed configuration carrying the integration settings.</param>
     /// <param name="logger">Structured logger.</param>
-    /// <param name="orders">The order book to use instead of the process-wide one.</param>
-    internal IdramPaymentGateway(IConfiguration configuration, ILogger<IdramPaymentGateway> logger, IIdramOrderBook orders)
+    /// <param name="store">The plugin's own data store, which the host provides to a plugin that asks for it.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="store"/> is <see langword="null"/>.</exception>
+    public IdramPaymentGateway(IConfiguration configuration, ILogger<IdramPaymentGateway> logger, IPluginStore store)
         : base(PluginId, configuration, logger)
     {
+        ArgumentNullException.ThrowIfNull(store);
+
         _logger = logger;
-        _orders = orders;
+        _orders = new IdramOrderBook(store);
+        _ledger = new IdramPaidLedger(store);
     }
 
     /// <inheritdoc/>
     public string CurrencyCode => ArmenianDram;
 
     /// <inheritdoc/>
-    public Task<PaymentSession> CreatePaymentAsync(PaymentInstruction instruction, CancellationToken ct)
+    public async Task<PaymentSession> CreatePaymentAsync(PaymentInstruction instruction, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(instruction);
 
-        var form = BuildRedirectForm(instruction);
-        _orders.Register(instruction.OrderNumber, instruction.AmountMinor);
+        var form = BuildFormPost(instruction);
+        if (await _ledger.FindAsync(instruction.OrderNumber, ct) is not null)
+        {
+            throw new InvalidOperationException($"Idram order '{instruction.OrderNumber}' is already paid.");
+        }
 
-        // Idram has no order registration call: the order number we send is the only identifier both sides share.
-        return Task.FromResult(new PaymentSession(instruction.OrderNumber, form.ToQueryUrl()));
+        await _orders.RegisterAsync(instruction.OrderNumber, instruction.AmountMinor, ct);
+
+        // Idram has no order registration call: the order number we send is the only identifier both sides share. The
+        // form is posted to the same address the session names, as the SDK asks of a form post session.
+        return new PaymentSession(instruction.OrderNumber, form.Action, form);
     }
 
     /// <summary>Builds the merchant form for a payment without registering it.</summary>
     /// <param name="instruction">The payment to start.</param>
-    /// <returns>The form: Idram's address and the <c>EDP_*</c> fields.</returns>
+    /// <returns>The form post: Idram's address and the <c>EDP_*</c> fields, in the order Idram documents them.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="instruction"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The order number is blank or too long.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The amount is zero or negative.</exception>
     /// <exception cref="InvalidOperationException">
     /// A required setting is missing, or <c>PAYMENT_URL</c> is not an absolute https address on an Idram host.
     /// </exception>
-    public IdramRedirectForm BuildRedirectForm(PaymentInstruction instruction)
+    internal PaymentFormPost BuildFormPost(PaymentInstruction instruction)
     {
         ArgumentNullException.ThrowIfNull(instruction);
         ArgumentException.ThrowIfNullOrWhiteSpace(instruction.OrderNumber);
@@ -114,7 +110,13 @@ public sealed class IdramPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IP
             new(IdramFormFields.BillNo, instruction.OrderNumber),
         };
 
-        return new IdramRedirectForm(ResolvePaymentUrl(), fields);
+        var email = IdramPayerEmail.Clean(instruction.PayerEmail);
+        if (email is not null)
+        {
+            fields.Add(new(IdramFormFields.Email, email));
+        }
+
+        return new PaymentFormPost(ResolvePaymentUrl(), fields);
     }
 
     /// <summary>
@@ -123,7 +125,7 @@ public sealed class IdramPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IP
     /// callback, so the answer rests on the form fields and the checksum alone (see <see cref="IdramCallbackProcessor"/>).
     /// The reply is the plain text Idram waits for, <c>OK</c> or a refusal, with HTTP 200.
     /// </summary>
-    /// <param name="call">The callback call: the posted form is its body, and its store is the plugin-wide data store.</param>
+    /// <param name="call">The callback call: the posted form is its body.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A raw plain-text reply; a problem (403) only for a call that is not a callback.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="call"/> is <see langword="null"/>.</exception>
@@ -138,7 +140,7 @@ public sealed class IdramPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IP
         }
 
         var form = IdramFormBody.Parse(call.Body.Span);
-        var result = await HandleCallbackAsync(form, call.Store, ct);
+        var result = await HandleCallbackAsync(form, ct);
         return PluginReply.Raw(200, Encoding.UTF8.GetBytes(result.ResponseBody), "text/plain; charset=utf-8");
     }
 
@@ -146,15 +148,12 @@ public sealed class IdramPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IP
     /// Verifies and decides one of Idram's callbacks over already decoded form fields.
     /// </summary>
     /// <param name="form">The decoded form fields Idram posted, by name.</param>
-    /// <param name="store">The host's data store of the call, where confirmed payments are recorded.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The verdict and the plain-text body to answer with.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="form"/> or <paramref name="store"/> is <see langword="null"/>.</exception>
-    internal async Task<IdramCallbackResult> HandleCallbackAsync(
-        IReadOnlyDictionary<string, string> form, IPluginStore store, CancellationToken ct)
+    /// <exception cref="ArgumentNullException"><paramref name="form"/> is <see langword="null"/>.</exception>
+    internal async Task<IdramCallbackResult> HandleCallbackAsync(IReadOnlyDictionary<string, string> form, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(form);
-        ArgumentNullException.ThrowIfNull(store);
 
         var recAccount = GetConfig(IdramConfigKeys.RecAccount);
         var secretKey = GetConfig(IdramConfigKeys.SecretKey);
@@ -164,7 +163,7 @@ public sealed class IdramPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IP
             return IdramCallbackResult.Reject("plugin is not configured");
         }
 
-        var processor = new IdramCallbackProcessor(_orders, new IdramPaidLedger(store), recAccount, secretKey);
+        var processor = new IdramCallbackProcessor(_orders, _ledger, recAccount, secretKey);
         var result = await processor.ProcessAsync(form, ct);
         if (result.Verdict == IdramCallbackVerdict.Rejected)
         {
@@ -176,20 +175,23 @@ public sealed class IdramPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IP
     }
 
     /// <inheritdoc/>
-    public Task<GatewayPaymentStatus> GetStatusAsync(string gatewayOrderId, CancellationToken ct)
+    public async Task<GatewayPaymentStatus> GetStatusAsync(string gatewayOrderId, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gatewayOrderId);
 
-        // Idram offers no status query, so the answer is only what a verified confirmation recorded. An order we
-        // do not know is Pending, never Declined: after a restart the memory is empty and a paid order must not be
-        // reported as failed.
-        var order = _orders.Find(gatewayOrderId);
-        var status = order is { State: IdramOrderState.Paid }
-            ? new GatewayPaymentStatus(
-                GatewayPaymentState.Paid, order.TransactionId, IdramRawStatus.Paid, order.AmountMinor, ArmenianDram)
-            : new GatewayPaymentStatus(
-                GatewayPaymentState.Pending, null, order is null ? IdramRawStatus.Unknown : IdramRawStatus.Registered);
-        return Task.FromResult(status);
+        // Idram offers no status query, so the answer is only what a verified confirmation recorded in the host's data
+        // store, which every instance and every restart shares. An order with no confirmation is Pending, never
+        // Declined: Idram sends no decline notice, so a missing confirmation says nothing about the payer's attempt.
+        var paid = await _ledger.FindAsync(gatewayOrderId, ct);
+        if (paid is not null)
+        {
+            return new GatewayPaymentStatus(
+                GatewayPaymentState.Paid, paid.TransactionId, IdramRawStatus.Paid, paid.AmountMinor, ArmenianDram);
+        }
+
+        var order = await _orders.FindAsync(gatewayOrderId, ct);
+        return new GatewayPaymentStatus(
+            GatewayPaymentState.Pending, null, order is null ? IdramRawStatus.Unknown : IdramRawStatus.Registered);
     }
 
     /// <summary>
