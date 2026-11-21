@@ -4,6 +4,16 @@ All notable changes to this plugin are written here. The project follows [Semant
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-21
+
+A minor release. The SDK moves from 3.7.0 to 3.11.0, and `minHostVersion` is now 0.8.0, the first host release that ships `Hostpanel.Sdk` 3.11.0, because the plugin now calls `PluginMoney`, and because with its own legacy refund override removed the type fails to load on an older host, where that member is abstract.
+
+### Changed
+
+- The plugin is built on `Hostpanel.Sdk` 3.11.0.
+- The `EDP_AMOUNT` text is written and read with `PluginMoney` of the SDK, using the decimals of the dram, instead of a fixed factor of 100 and a two decimal format. The plugin keeps only the rule that an Idram amount is positive. A confirmation amount such as `10.` or `.5`, which Idram does not send, is now refused as not a plain decimal amount.
+- The old `RefundAsync(string, long, CancellationToken)` override is removed. The refusal, with its pointer to the Idram merchant cabinet, now sits on `RefundAsync(RefundInstruction, CancellationToken)`, the overload the host calls.
+
 ## [1.1.0] - 2026-11-20
 
 ### Added
