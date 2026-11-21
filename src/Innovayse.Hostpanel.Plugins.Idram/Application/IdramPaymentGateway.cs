@@ -106,7 +106,7 @@ public sealed class IdramPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IP
             new(IdramFormFields.Language, IdramLanguageCodes.ToWire(language)),
             new(IdramFormFields.RecAccount, recAccount),
             new(IdramFormFields.Description, CleanDescription(instruction.Description, instruction.OrderNumber)),
-            new(IdramFormFields.Amount, IdramAmount.ToWire(instruction.AmountMinor)),
+            new(IdramFormFields.Amount, IdramAmount.ToWire(instruction.AmountMinor, ArmenianDram)),
             new(IdramFormFields.BillNo, instruction.OrderNumber),
         };
 
@@ -207,13 +207,6 @@ public sealed class IdramPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IP
     {
         ArgumentNullException.ThrowIfNull(instruction);
 
-        return RefundAsync(instruction.GatewayOrderId, instruction.AmountMinor, ct);
-    }
-
-    /// <inheritdoc/>
-    /// <exception cref="NotSupportedException">Always: Idram's merchant API has no refund call.</exception>
-    public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
-    {
         throw new NotSupportedException(
             "Idram's merchant API has no refund operation. Refund the payer in the Idram merchant cabinet or through Idram support.");
     }

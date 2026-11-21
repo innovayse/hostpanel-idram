@@ -420,17 +420,6 @@ public class IdramPaymentGatewayTests
         Assert.Equal(GatewayPaymentState.Pending, status.State);
     }
 
-    /// <summary>Idram has no refund call, so a refund says so instead of pretending to succeed.</summary>
-    /// <returns>A task that completes when the refusal has been checked.</returns>
-    [Fact]
-    public async Task RefundAsync_IsNotSupported()
-    {
-        var gateway = IdramTestData.Gateway();
-
-        await Assert.ThrowsAsync<NotSupportedException>(
-            () => gateway.RefundAsync(BillNo, 100, CancellationToken.None));
-    }
-
     /// <summary>The refund overload the host calls says the same thing: no refund call exists, and the refund id changes nothing.</summary>
     /// <returns>A task that completes when the refusal has been checked.</returns>
     [Fact]

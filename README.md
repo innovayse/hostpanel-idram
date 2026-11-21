@@ -10,9 +10,9 @@
 
 A payment gateway plugin that lets a [Hostpanel](https://github.com/innovayse/hostpanel) client pay an invoice from an
 Idram wallet, published by Innovayse. It is an external plugin: a class library built against the published
-[`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to `[3.7.0]`), shipped as a signed ZIP.
+[`Hostpanel.Sdk`](https://www.nuget.org/packages/Hostpanel.Sdk) package (pinned to `[3.11.0]`), shipped as a signed ZIP.
 The manifest's `sdkVersion` of `1.0` is the plugin contract level the host checks, not the version of the SDK package:
-the package is at 3.7.0 while the contract level it implements is still 1.0.
+the package is at 3.11.0 while the contract level it implements is still 1.0.
 
 Proprietary, all rights reserved by Innovayse. See `LICENSE`.
 
@@ -40,7 +40,7 @@ Proprietary, all rights reserved by Innovayse. See `LICENSE`.
 The checksum is `MD5(EDP_REC_ACCOUNT:EDP_AMOUNT:SECRET_KEY:EDP_BILL_NO:EDP_PAYER_ACCOUNT:EDP_TRANS_ID:EDP_TRANS_DATE)`,
 computed over the values exactly as Idram sent them.
 
-The plugin needs a host that serves form post sessions (Hostpanel 0.5.0 or later, plugin SDK 3.7.0).
+The plugin needs a host that serves form post sessions (Hostpanel 0.8.0 or later, the first host release that ships plugin SDK 3.11.0).
 
 ## Settings
 

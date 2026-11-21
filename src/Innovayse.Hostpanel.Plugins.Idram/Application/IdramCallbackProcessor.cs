@@ -87,7 +87,7 @@ internal sealed class IdramCallbackProcessor
             return IdramCallbackResult.Reject("pre-check names another merchant account");
         }
 
-        if (!IdramAmount.TryParseMinor(amount, out var amountMinor))
+        if (!IdramAmount.TryParseMinor(amount, IdramPaymentGateway.ArmenianDram, out var amountMinor))
         {
             return IdramCallbackResult.Reject("pre-check amount is not a valid amount");
         }
@@ -139,7 +139,7 @@ internal sealed class IdramCallbackProcessor
             return IdramCallbackResult.Reject("confirmation names another merchant account");
         }
 
-        if (!IdramAmount.TryParseMinor(amount, out var amountMinor))
+        if (!IdramAmount.TryParseMinor(amount, IdramPaymentGateway.ArmenianDram, out var amountMinor))
         {
             return IdramCallbackResult.Reject("confirmation amount is not a valid amount");
         }
