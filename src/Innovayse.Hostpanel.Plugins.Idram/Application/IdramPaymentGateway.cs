@@ -7,6 +7,7 @@ using Innovayse.Hostpanel.Plugins.Idram.Infrastructure.Storage;
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Host;
 using Hostpanel.Sdk.Plugins.Payment;
 using Hostpanel.Sdk.Plugins.Store;
 using Microsoft.Extensions.Configuration;
@@ -141,7 +142,38 @@ public sealed class IdramPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IP
 
         var form = IdramFormBody.Parse(call.Body.Span);
         var result = await HandleCallbackAsync(form, ct);
+        if (result is { Verdict: IdramCallbackVerdict.PaymentConfirmed, BillNo: { } billNo })
+        {
+            await RequestOrderReadAsync(call.Host, billNo, ct);
+        }
+
         return PluginReply.Raw(200, Encoding.UTF8.GetBytes(result.ResponseBody), "text/plain; charset=utf-8");
+    }
+
+    /// <summary>
+    /// Asks the host to read a confirmed order now, so it settles without waiting for its next poll. The payment is
+    /// already recorded, so a host that lacks the capability, or a request that fails, never changes the answer Idram gets.
+    /// A repeated confirmation asks again, which the host treats as a safe repeat and which covers a first request that failed.
+    /// </summary>
+    /// <param name="host">The host facts of the callback call.</param>
+    /// <param name="billNo">The order number of the confirmed payment.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when the request has been taken or has failed.</returns>
+    private async Task RequestOrderReadAsync(IPluginHostApi host, string billNo, CancellationToken ct)
+    {
+        if (host is not IPluginHostPaymentApi paymentHost)
+        {
+            return;
+        }
+
+        try
+        {
+            await paymentHost.RequestOrderReadAsync(billNo, ct);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _logger.LogWarning(exception, "Idram order read request failed for a confirmed payment; the host will read it on its own schedule.");
+        }
     }
 
     /// <summary>

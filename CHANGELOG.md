@@ -4,6 +4,14 @@ All notable changes to this plugin are written here. The project follows [Semant
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-21
+
+A minor release. `minHostVersion` stays 0.8.0.
+
+### Added
+
+- After a confirmation is verified and recorded, the plugin asks the host to read the order now (`IPluginHostPaymentApi.RequestOrderReadAsync`), so the payment settles within a moment instead of at the host's next poll. The plugin still never settles a payment itself: the host reads the paid record through `GetStatusAsync`. A host without that capability, or a request that fails, changes nothing, and Idram still gets its `OK`. A pre-check and a refused confirmation send no request, and a repeated confirmation sends it again, which the host treats as a safe repeat.
+
 ## [1.2.0] - 2026-11-21
 
 A minor release. The SDK moves from 3.7.0 to 3.11.0, and `minHostVersion` is now 0.8.0, the first host release that ships `Hostpanel.Sdk` 3.11.0, because the plugin now calls `PluginMoney`, and because with its own legacy refund override removed the type fails to load on an older host, where that member is abstract.
