@@ -49,6 +49,7 @@ public class IdramCallbackProcessorTests
         var result = await Run(processor, IdramTestData.PreCheckForm(BillNo, Amount));
 
         Assert.Equal(IdramCallbackVerdict.PreCheckAccepted, result.Verdict);
+        Assert.Null(result.BillNo);
         Assert.Equal("OK", result.ResponseBody);
     }
 
@@ -140,6 +141,7 @@ public class IdramCallbackProcessorTests
         var result = await Run(processor, IdramTestData.ConfirmationForm(BillNo, Amount));
 
         Assert.Equal(IdramCallbackVerdict.PaymentConfirmed, result.Verdict);
+        Assert.Equal(BillNo, result.BillNo);
         Assert.Equal("OK", result.ResponseBody);
         // One key: the paid record replaced the order record.
         Assert.Single(store.Values);

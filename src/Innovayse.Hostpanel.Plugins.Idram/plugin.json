@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "idram",
   "name": "Idram",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": "Innovayse",
   "description": "Accept payments from Idram wallets through the Idram merchant payment form.",
   "type": "Payment",

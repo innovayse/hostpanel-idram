@@ -468,6 +468,106 @@ public class IdramPaymentGatewayTests
         Assert.Equal("OK", Body(reply));
     }
 
+    /// <summary>A confirmation asks a payment-capable host to read the order, once, by its order number.</summary>
+    /// <returns>A task that completes when the request has been checked.</returns>
+    [Fact]
+    public async Task HandleAsync_ConfirmationRequestsAnOrderRead()
+    {
+        var store = new FakePluginStore();
+        var host = new RecordingPaymentHostApi();
+        var gateway = IdramTestData.Gateway(store);
+        await gateway.CreatePaymentAsync(Instruction(), CancellationToken.None);
+
+        var reply = await gateway.HandleAsync(
+            IdramTestData.CallbackCall(IdramTestData.ConfirmationForm(BillNo, "1500.00"), store, host: host), CancellationToken.None);
+
+        Assert.Equal("OK", Body(reply));
+        Assert.Equal(new[] { BillNo }, host.Requests);
+    }
+
+    /// <summary>A repeated confirmation asks again, so a request that failed the first time is retried with Idram's retry.</summary>
+    /// <returns>A task that completes when the requests have been checked.</returns>
+    [Fact]
+    public async Task HandleAsync_RepeatedConfirmationRequestsTheReadAgain()
+    {
+        var store = new FakePluginStore();
+        var host = new RecordingPaymentHostApi();
+        var gateway = IdramTestData.Gateway(store);
+        var call = IdramTestData.CallbackCall(IdramTestData.ConfirmationForm(BillNo, "1500.00"), store, host: host);
+
+        await gateway.HandleAsync(call, CancellationToken.None);
+        var retry = await gateway.HandleAsync(call, CancellationToken.None);
+
+        Assert.Equal("OK", Body(retry));
+        Assert.Equal(new[] { BillNo, BillNo }, host.Requests);
+    }
+
+    /// <summary>A pre-check is not a payment, so the host is not asked to read anything.</summary>
+    /// <returns>A task that completes when the request list has been checked.</returns>
+    [Fact]
+    public async Task HandleAsync_PreCheckDoesNotRequestAnOrderRead()
+    {
+        var store = new FakePluginStore();
+        var host = new RecordingPaymentHostApi();
+        var gateway = IdramTestData.Gateway(store);
+        await gateway.CreatePaymentAsync(Instruction(), CancellationToken.None);
+
+        await gateway.HandleAsync(
+            IdramTestData.CallbackCall(IdramTestData.PreCheckForm(BillNo, "1500.00"), store, host: host), CancellationToken.None);
+
+        Assert.Empty(host.Requests);
+    }
+
+    /// <summary>A refused confirmation is not a payment, so the host is not asked to read anything.</summary>
+    /// <returns>A task that completes when the request list has been checked.</returns>
+    [Fact]
+    public async Task HandleAsync_RefusedConfirmationDoesNotRequestAnOrderRead()
+    {
+        var store = new FakePluginStore();
+        var host = new RecordingPaymentHostApi();
+        var gateway = IdramTestData.Gateway(store);
+
+        var reply = await gateway.HandleAsync(
+            IdramTestData.CallbackCall(
+                IdramTestData.ConfirmationForm(BillNo, "1500.00", secretKey: "forged-key"), store, host: host),
+            CancellationToken.None);
+
+        Assert.NotEqual("OK", Body(reply));
+        Assert.Empty(host.Requests);
+    }
+
+    /// <summary>A host without the payment capability gets the same answer as before.</summary>
+    /// <returns>A task that completes when the reply has been checked.</returns>
+    [Fact]
+    public async Task HandleAsync_HostWithoutThePaymentCapability_StillAnswersOk()
+    {
+        var store = new FakePluginStore();
+        var gateway = IdramTestData.Gateway(store);
+
+        var reply = await gateway.HandleAsync(
+            IdramTestData.CallbackCall(IdramTestData.ConfirmationForm(BillNo, "1500.00"), store, host: new UnusedHostApi()),
+            CancellationToken.None);
+
+        Assert.Equal("OK", Body(reply));
+    }
+
+    /// <summary>A failing order read request never changes the OK Idram needs: the payment is already recorded.</summary>
+    /// <returns>A task that completes when the reply has been checked.</returns>
+    [Fact]
+    public async Task HandleAsync_FailingOrderReadRequest_StillAnswersOk()
+    {
+        var store = new FakePluginStore();
+        var host = new RecordingPaymentHostApi { Failure = new InvalidOperationException("host unavailable") };
+        var gateway = IdramTestData.Gateway(store);
+
+        var reply = await gateway.HandleAsync(
+            IdramTestData.CallbackCall(IdramTestData.ConfirmationForm(BillNo, "1500.00"), store, host: host), CancellationToken.None);
+
+        Assert.Equal("OK", Body(reply));
+        Assert.Single(host.Requests);
+        Assert.Equal(GatewayPaymentState.Paid, (await gateway.GetStatusAsync(BillNo, CancellationToken.None)).State);
+    }
+
     /// <summary>A forged confirmation is answered with the refusal text, not OK, and no payment is recorded.</summary>
     /// <returns>A task that completes when the reply has been checked.</returns>
     [Fact]

@@ -6,7 +6,7 @@ namespace Innovayse.Hostpanel.Plugins.Idram.Tests.Support;
 /// The host facts of a call, as a test double that fills the required member of a callback call. A callback has no
 /// client, and the plugin never reads host facts, so any use is a test failure.
 /// </summary>
-internal sealed class UnusedHostApi : IPluginHostApi
+internal class UnusedHostApi : IPluginHostApi
 {
     /// <inheritdoc/>
     public Task<PluginClientProfile?> GetProfileAsync(CancellationToken ct)

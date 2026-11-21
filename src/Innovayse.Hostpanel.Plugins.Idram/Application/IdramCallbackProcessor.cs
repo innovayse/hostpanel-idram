@@ -157,7 +157,7 @@ internal sealed class IdramCallbackProcessor
         }
 
         await _orders.ForgetAsync(billNo, ct);
-        return IdramCallbackResult.Accept(IdramCallbackVerdict.PaymentConfirmed);
+        return IdramCallbackResult.Confirm(billNo);
     }
 
     /// <summary>Reads a field, treating a missing or blank value as absent.</summary>

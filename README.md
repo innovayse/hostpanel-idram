@@ -30,7 +30,10 @@ Proprietary, all rights reserved by Innovayse. See `LICENSE`.
 3. **Confirmation.** Idram posts the payer account, transaction id, date and `EDP_CHECKSUM`. The plugin recomputes the
    checksum, compares it in constant time, re-checks account and amount, records the order as paid in the host's plugin
    data store, drops the record of the amount asked and answers `OK`. A repeated confirmation of the same transaction
-   is answered `OK` again; a different transaction for a paid order is refused.
+   is answered `OK` again; a different transaction for a paid order is refused. On a host that offers it, the plugin
+   then asks the host to read the order right away, so the payment settles within a moment instead of at the host's
+   next poll. The host still reads the paid record through `GetStatusAsync`, and a host without that capability or a
+   failed request changes nothing for Idram.
 4. **Status.** `GetStatusAsync` reads the paid record from the same store, so every instance and every restart agrees. It
    reports `Paid` (with Idram's transaction id, amount and currency `051`) after a verified confirmation, otherwise
    `Pending`. It never reports `Declined`, because Idram has no decline notice and an order with no confirmation must

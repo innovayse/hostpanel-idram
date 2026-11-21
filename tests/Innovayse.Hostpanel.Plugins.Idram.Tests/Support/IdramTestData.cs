@@ -3,6 +3,7 @@ using Innovayse.Hostpanel.Plugins.Idram.Domain;
 using Innovayse.Hostpanel.Plugins.Idram.Infrastructure.Configuration;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Host;
 using Hostpanel.Sdk.Plugins.Store;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -105,9 +106,13 @@ internal static class IdramTestData
     /// <param name="form">The fields Idram posted.</param>
     /// <param name="store">The store bound to the call.</param>
     /// <param name="area">The area of the call; a callback unless a test says otherwise.</param>
+    /// <param name="host">The host facts of the call; one that is never used when <see langword="null"/>.</param>
     /// <returns>The call.</returns>
     public static PluginCall CallbackCall(
-        IReadOnlyDictionary<string, string> form, IPluginStore store, PluginArea area = PluginArea.Callback)
+        IReadOnlyDictionary<string, string> form,
+        IPluginStore store,
+        PluginArea area = PluginArea.Callback,
+        IPluginHostApi? host = null)
     {
         return new PluginCall
         {
@@ -116,7 +121,7 @@ internal static class IdramTestData
             Route = "/confirmation",
             Language = "en",
             Caller = new PluginCaller { UserRef = "callback" },
-            Host = new UnusedHostApi(),
+            Host = host ?? new UnusedHostApi(),
             Store = store,
             Body = Encode(form),
             ContentType = "application/x-www-form-urlencoded",
