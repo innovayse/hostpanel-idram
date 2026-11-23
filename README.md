@@ -172,3 +172,7 @@ itself and enter the same tag as the `tag` input. It runs the `publish` job alon
 `idram` must already exist under the publisher in the marketplace.
 
 A signature does not block a downgrade: to revoke a bad release, remove its public key from `PluginSigning:OperatorKeys`.
+
+## Brand assets
+
+The Idram mark in `assets/icon.svg` and on the marketplace cover is the official mark published by Idram, the mobile logo at https://idram.am/assets/icons/logo_mobile.svg (from https://idram.am), with its path data and gradient unaltered. The name and logo belong to their owner. They are used here only to identify the integration, and they do not mean the owner endorses this plugin. The plugin's licence does not cover the logo.
