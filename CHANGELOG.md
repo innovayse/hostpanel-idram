@@ -4,6 +4,20 @@ All notable changes to this plugin are written here. The project follows [Semant
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-03
+
+A minor release. The SDK moves from 3.11.0 to 3.19.0, and `minHostVersion` is now 0.12.0, the first host release that ships `Hostpanel.Sdk` 3.19.0. The manifest now names the pinned package in `sdkPackageVersion`.
+
+### Changed
+
+- The plugin is built on `Hostpanel.Sdk` 3.19.0 (pinned to `[3.19.0]`). Behaviour does not change.
+- `plugin.json` declares `sdkPackageVersion` 3.19.0, and the manifest test checks it.
+
+### Still open (tracked in the issue)
+
+- Refunds still answer `NotSupportedException`: SDK 3.19.0 has no way for a payment plugin to declare that it does not refund, and Idram's merchant API has no refund call.
+- The shared building blocks for callback-only wallet plugins (ledger, form body parsing, description cleaning) are not in SDK 3.19.0 either, so the plugin keeps its own copies.
+
 ## [1.3.0] - 2026-11-21
 
 A minor release. `minHostVersion` stays 0.8.0.

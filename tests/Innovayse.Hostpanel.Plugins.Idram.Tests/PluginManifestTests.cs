@@ -29,6 +29,7 @@ public class PluginManifestTests
         Assert.Equal(IdramPaymentGateway.PluginId, root.GetProperty("id").GetString());
         Assert.Equal("Payment", root.GetProperty("type").GetString());
         Assert.Equal("1.0", root.GetProperty("sdkVersion").GetString());
+        Assert.Equal("3.19.0", root.GetProperty("sdkPackageVersion").GetString());
         Assert.False(root.TryGetProperty("fields", out _), "A version 2 manifest uses typed settings, not legacy fields.");
     }
 
@@ -64,7 +65,7 @@ public class PluginManifestTests
     }
 
     /// <summary>
-    /// The plugin needs a host of 0.8.0 or later, the first release that ships the SDK 3.11.0 members it relies on and
+    /// The plugin needs a host of 0.12.0 or later, the first release that ships SDK 3.19.0 and the members it relies on and
     /// serves a form post session: on an older host the plugin type would not load or the payer would be sent to the form
     /// address with a plain GET and no fields.
     /// </summary>
@@ -73,7 +74,7 @@ public class PluginManifestTests
     {
         using var document = Load();
 
-        Assert.Equal("0.8.0", document.RootElement.GetProperty("minHostVersion").GetString());
+        Assert.Equal("0.12.0", document.RootElement.GetProperty("minHostVersion").GetString());
     }
 
     /// <summary>The language options are the wire codes the form uses.</summary>
